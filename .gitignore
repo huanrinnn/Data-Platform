@@ -66,6 +66,8 @@ qdata-quality/job-log/
 /logs/
 /qdata-server/logs/
 /docker/*/logs/
+# Neo4j 运行数据：每跑一次都变，不再跟踪（本地文件保留）
+/docker/neo4j/data/
 # 归档区里的临时文件：本地留档，不入库
 /archive/temp/
 # Python 工具缓存
