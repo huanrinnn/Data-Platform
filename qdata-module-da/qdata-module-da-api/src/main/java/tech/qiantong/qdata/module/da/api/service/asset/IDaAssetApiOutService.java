@@ -23,6 +23,7 @@ import tech.qiantong.qdata.module.da.api.asset.dto.DaAssetReqDTO;
 import tech.qiantong.qdata.module.da.api.asset.dto.DaAssetRespDTO;
 import tech.qiantong.qdata.module.mc.api.column.dto.McColumnRespDTO;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -80,4 +81,33 @@ public interface IDaAssetApiOutService {
      * @return Whether any asset uses this table
      */
     boolean existsByTableId(Long tableId);
+
+    /**
+     * 元数据发布：把一张采集到的元数据表落成资产。
+     *
+     * <p>按 (datasourceId, tableName) 去重：已存在则补齐 tableId 与统计信息，不存在则新建。
+     *
+     * @param daAssetReqDTO 需要 tableId / datasourceId / tableName 等字段
+     * @return created 新建；updated 已存在并补齐；skipped 参数不完整
+     */
+    String publishFromMcTable(DaAssetReqDTO daAssetReqDTO);
+
+    /**
+     * 源表已删除：把关联该元数据表的资产下架（status=0 草稿），不物理删除。
+     *
+     * @param mcTableId 元数据表 id
+     * @param reason    下架原因，写入 remark
+     * @return 受影响资产数
+     */
+    int offlineByMcTableId(Long mcTableId, String reason);
+
+    /**
+     * 找出给定敏感等级 id 中已停用或不存在的 id（发布前门禁）。
+     */
+    List<Long> findUnavailableSensitiveLevelIds(Collection<Long> levelIds);
+
+    /**
+     * 按结果字段名匹配资产字段分级并脱敏（数据服务网关/试用出口）。
+     */
+    List<Map<String, Object>> maskRowsByColumnNames(List<Map<String, Object>> rows);
 }

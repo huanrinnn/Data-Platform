@@ -99,4 +99,25 @@ public interface IDppQualityLogService extends IService<DppQualityLogDO> {
      */
     String importDppQualityLog(List<DppQualityLogRespVO> importExcelList, boolean isUpdateSupport, String operName);
 
+    /**
+     * 该任务是否还有"未结束且在有效期内"的执行记录。
+     *
+     * <p>用途：执行器判断"上一次是不是真的还在跑"。只凭 Redis 锁会被进程崩溃/重启留下的
+     * 残留锁挡住（要白等 TTL 过期），配合执行记录才能区分"真的在跑"和"锁没清掉"。
+     *
+     * @param qualityId 质量任务 id（字符串）
+     * @param maxAgeMs  视为"仍在进行"的最大已运行时长（毫秒）
+     * @return true 表示存在开始于 maxAgeMs 之内、且 end_time 为空的记录
+     */
+    boolean hasOpenLogWithin(String qualityId, long maxAgeMs);
+
+    /**
+     * 收尾该任务所有未结束的执行记录（执行器异常、服务重启等遗留）。
+     *
+     * @param qualityId 质量任务 id（字符串）
+     * @param remark    收尾备注
+     * @return 实际收尾的记录数
+     */
+    int closeOpenLogs(String qualityId, String remark);
+
 }

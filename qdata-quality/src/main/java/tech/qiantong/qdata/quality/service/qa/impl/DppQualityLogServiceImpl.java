@@ -36,7 +36,9 @@ import tech.qiantong.qdata.quality.dal.mapper.qa.DppQualityLogMapper;
 import tech.qiantong.qdata.quality.service.qa.IDppQualityLogService;
 
 import javax.annotation.Resource;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +53,10 @@ import java.util.stream.Collectors;
 @Service
 @Transactional(rollbackFor = Exception.class)
 public class DppQualityLogServiceImpl  extends ServiceImpl<DppQualityLogMapper, DppQualityLogDO> implements IDppQualityLogService {
+
+    /** 执行记录状态：0 成功 / 1 失败 / 2 执行中（见 DppQualityLogSaveReqVO 的初始化） */
+    private static final String LOG_FLAG_RUNNING = "2";
+
     @Resource
     private DppQualityLogMapper dppQualityLogMapper;
 
@@ -180,4 +186,56 @@ public class DppQualityLogServiceImpl  extends ServiceImpl<DppQualityLogMapper, 
             }
             return resultMsg.toString();
         }
+
+    @Override
+    public boolean hasOpenLogWithin(String qualityId, long maxAgeMs) {
+        if (StringUtils.isEmpty(qualityId)) {
+            return false;
+        }
+        try {
+            Date threshold = new Date(System.currentTimeMillis() - Math.max(0L, maxAgeMs));
+            Long count = dppQualityLogMapper.selectCount(new LambdaQueryWrapper<DppQualityLogDO>()
+                    .eq(DppQualityLogDO::getQualityId, Long.valueOf(qualityId))
+                    // success_flag：0 成功 / 1 失败 / 2 执行中。
+                    // 注意 end_time 在创建记录时就写了值（=start_time），所以不能用 end_time IS NULL
+                    // 判断"还在跑"，只有 success_flag='2' 才是未结束。
+                    .eq(DppQualityLogDO::getSuccessFlag, LOG_FLAG_RUNNING)
+                    .ge(DppQualityLogDO::getStartTime, threshold));
+            return count != null && count > 0;
+        } catch (Exception e) {
+            log.warn("查询未结束的质量执行记录失败：qualityId={}, error={}", qualityId, e.getMessage());
+            return false;
+        }
+    }
+
+    @Override
+    public int closeOpenLogs(String qualityId, String remark) {
+        if (StringUtils.isEmpty(qualityId)) {
+            return 0;
+        }
+        try {
+            List<DppQualityLogDO> open = dppQualityLogMapper.selectList(new LambdaQueryWrapper<DppQualityLogDO>()
+                    .eq(DppQualityLogDO::getQualityId, Long.valueOf(qualityId))
+                    .eq(DppQualityLogDO::getSuccessFlag, LOG_FLAG_RUNNING));
+            if (open == null || open.isEmpty()) {
+                return 0;
+            }
+            Date now = new Date();
+            for (DppQualityLogDO item : open) {
+                DppQualityLogDO update = new DppQualityLogDO();
+                update.setId(item.getId());
+                // successFlag: 0 成功 / 1 失败 —— 中断按失败收尾，避免一直显示"执行中"
+                update.setSuccessFlag("1");
+                update.setEndTime(now);
+                if (StringUtils.isNotEmpty(remark)) {
+                    update.setRemark(remark.length() > 256 ? remark.substring(0, 256) : remark);
+                }
+                dppQualityLogMapper.updateById(update);
+            }
+            return open.size();
+        } catch (Exception e) {
+            log.warn("收尾未结束的质量执行记录失败：qualityId={}, error={}", qualityId, e.getMessage());
+            return 0;
+        }
+    }
 }

@@ -59,6 +59,7 @@ import javax.servlet.http.HttpServletResponse;
 import javax.validation.Valid;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 /**
  * API service controller
@@ -160,6 +161,13 @@ public class DsApiController extends BaseController {
     @DeleteMapping("/{id}")
     public CommonResult<Integer> remove(@PathVariable(name = "id") Long[] id) {
         return CommonResult.toAjax(dsApiService.removeDsApi(Arrays.asList(id)));
+    }
+
+    @Operation(summary = "试用已发布 API（普通用户，只执行接口自身 SQL）")
+    @PreAuthorize("@ss.hasPermi('ds:api:list')")
+    @PostMapping("/trial/{id}")
+    public AjaxResult trial(@PathVariable Long id, @RequestBody(required = false) Map<String, Object> params) {
+        return AjaxResult.success(dsApiService.trialApi(id, params));
     }
 
     /**

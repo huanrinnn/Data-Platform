@@ -103,7 +103,9 @@ public class DppQualityTaskPageReqVO extends PageParam {
     @Schema(description = "定时任务调度表id", example = "")
     private Long systemJobId;
 
+    /** 项目隔离 */
+    private Long projectId;
 
-
+    private String projectCode;
 
 }

@@ -46,6 +46,8 @@ public interface McTaskMapper extends BaseMapperX<McTaskDO> {
                 .likeRight(StringUtils.isNotBlank(reqVO.getSourceSystemName()), McTaskDO::getSourceSystemName, reqVO.getSourceSystemName())
                 .like(StringUtils.isNotEmpty( reqVO.getName()), McTaskDO::getName, reqVO.getName())
                 .eq( reqVO.getDatasourceId() != null, McTaskDO::getDatasourceId, reqVO.getDatasourceId())
+                .eq(reqVO.getProjectId() != null, McTaskDO::getProjectId, reqVO.getProjectId())
+                .eq(StringUtils.isNotEmpty(reqVO.getProjectCode()), McTaskDO::getProjectCode, reqVO.getProjectCode())
                 .eq(StringUtils.isNotEmpty( reqVO.getDbType()), McTaskDO::getDbType, reqVO.getDbType())
                 .eq(StringUtils.isNotEmpty( reqVO.getLeaderPhone()), McTaskDO::getLeaderPhone, reqVO.getLeaderPhone())
                 .eq(StringUtils.isNotEmpty( reqVO.getCollectionMode()),McTaskDO::getCollectionMode, reqVO.getCollectionMode())

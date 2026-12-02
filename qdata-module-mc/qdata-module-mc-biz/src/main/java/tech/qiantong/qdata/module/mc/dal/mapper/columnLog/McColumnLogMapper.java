@@ -31,6 +31,8 @@ public interface McColumnLogMapper extends BaseMapperX<McColumnLogDO> {
                 .eqIfPresent(McColumnLogDO::getDbId, reqVO.getDbId())
                 .eqIfPresent(McColumnLogDO::getTableId, reqVO.getTableId())
                 .eqIfPresent(McColumnLogDO::getDatasourceId, reqVO.getDatasourceId())
+                .eqIfPresent(McColumnLogDO::getProjectId, reqVO.getProjectId())
+                .eqIfPresent(McColumnLogDO::getProjectCode, reqVO.getProjectCode())
                 .eqIfPresent(McColumnLogDO::getSafetyLevelId, reqVO.getSafetyLevelId())
                 .eqIfPresent(McColumnLogDO::getDataElemId, reqVO.getDataElemId())
                 .likeIfPresent(McColumnLogDO::getColumnName, reqVO.getColumnName())

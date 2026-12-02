@@ -1,0 +1,114 @@
+@import './tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--qd-bg-page);
+    color: var(--qd-text-primary);
+    font-family: Inter, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.5715;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Visible focus for every interactive element — never removed, only restyled */
+  :focus-visible {
+    outline: 2px solid var(--qd-brand-700);
+    outline-offset: 2px;
+    border-radius: var(--qd-radius-sm);
+  }
+
+  /* Numeric cells, ids, codes and metrics use tabs so columns stay aligned */
+  .qd-mono,
+  .qd-num {
+    font-family: 'Fira Code', 'JetBrains Mono', ui-monospace, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--qd-border-strong);
+    border: 2px solid transparent;
+    background-clip: content-box;
+    border-radius: var(--qd-radius-full);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--qd-text-disabled);
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  /* ---- page scaffolding ---- */
+  .qd-page {
+    padding: var(--qd-space-2xl);
+    display: flex;
+    flex-direction: column;
+    gap: var(--qd-space-xl);
+    min-height: 100%;
+  }
+
+  .qd-card {
+    background: var(--qd-bg-card);
+    border: 1px solid var(--qd-border);
+    border-radius: var(--qd-radius-lg);
+    box-shadow: var(--qd-shadow-card);
+  }
+
+  .qd-divider {
+    height: 1px;
+    background: var(--qd-border);
+  }
+
+  /* ---- text scale ---- */
+  .qd-title-lg {
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .qd-title {
+    font-size: 15px;
+    line-height: 24px;
+    font-weight: 600;
+  }
+  .qd-caption {
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--qd-text-tertiary);
+  }
+  .qd-label {
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--qd-text-secondary);
+  }
+}
+
+/* Reduced-motion: kill transitions, keep final states visible */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

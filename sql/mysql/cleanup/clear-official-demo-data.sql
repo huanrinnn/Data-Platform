@@ -15,6 +15,8 @@ USE `qdata`;
 
 SET @old_foreign_key_checks := @@FOREIGN_KEY_CHECKS;
 SET FOREIGN_KEY_CHECKS = 0;
+SET @old_sql_safe_updates := @@SQL_SAFE_UPDATES;
+SET SQL_SAFE_UPDATES = 0;
 
 DROP TEMPORARY TABLE IF EXISTS tmp_demo_project_ids;
 CREATE TEMPORARY TABLE tmp_demo_project_ids AS
@@ -65,6 +67,12 @@ DROP TEMPORARY TABLE IF EXISTS tmp_demo_asset_api_ids;
 CREATE TEMPORARY TABLE tmp_demo_asset_api_ids AS
 SELECT DISTINCT id
 FROM da_asset_api
+WHERE asset_id IN (SELECT id FROM tmp_demo_asset_ids);
+
+DROP TEMPORARY TABLE IF EXISTS tmp_demo_asset_column_ids;
+CREATE TEMPORARY TABLE tmp_demo_asset_column_ids AS
+SELECT DISTINCT id
+FROM da_asset_column
 WHERE asset_id IN (SELECT id FROM tmp_demo_asset_ids);
 
 DROP TEMPORARY TABLE IF EXISTS tmp_demo_model_ids;
@@ -168,19 +176,11 @@ WHERE asset_id IN (SELECT id FROM tmp_demo_asset_ids);
 
 DELETE FROM dg_desensitize_assetcolumn
 WHERE asset_id IN (SELECT id FROM tmp_demo_asset_ids)
-   OR assetcolumn_id IN (
-        SELECT id
-        FROM da_asset_column
-        WHERE asset_id IN (SELECT id FROM tmp_demo_asset_ids)
-     );
+   OR assetcolumn_id IN (SELECT id FROM tmp_demo_asset_column_ids);
 
 DELETE FROM dp_data_elem_asset_rel
 WHERE asset_id IN (SELECT id FROM tmp_demo_asset_ids)
-   OR column_id IN (
-        SELECT id
-        FROM da_asset_column
-        WHERE asset_id IN (SELECT id FROM tmp_demo_asset_ids)
-     );
+   OR column_id IN (SELECT id FROM tmp_demo_asset_column_ids);
 
 DELETE FROM da_asset_theme_rel
 WHERE asset_id IN (SELECT id FROM tmp_demo_asset_ids);
@@ -555,6 +555,7 @@ DROP TABLE IF EXISTS `rep_demo_jianpiao`;
 DROP TABLE IF EXISTS `rep_demo_xiaoshou`;
 
 SET FOREIGN_KEY_CHECKS = @old_foreign_key_checks;
+SET SQL_SAFE_UPDATES = @old_sql_safe_updates;
 
 -- Post-cleanup verification.
 SELECT 'att_project' AS table_name, COUNT(*) AS remaining_rows

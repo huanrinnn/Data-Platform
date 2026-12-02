@@ -144,4 +144,13 @@ public class McTableController extends BaseController {
     public CommonResult<Integer> toggle(@Valid @RequestBody ToggleStatusVO param) {
         return CommonResult.toAjax(mcTableService.toggle(param.getId(), param.getStatus()));
     }
+
+    @Operation(summary = "发布元数据表到数据资产")
+    @PreAuthorize("@ss.hasPermi('mc:metadata:table:edit')")
+    @Log(title = "log.op.title.mc.table.publish", businessType = BusinessType.UPDATE)
+    @PostMapping("/publish")
+    public CommonResult<java.util.Map<String, Object>> publish(@RequestBody java.util.Map<String, java.util.List<Long>> body) {
+        java.util.List<Long> ids = body == null ? null : body.get("ids");
+        return CommonResult.success(mcTableService.publishToAsset(ids));
+    }
 }

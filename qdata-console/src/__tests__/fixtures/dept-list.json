@@ -1,0 +1,48 @@
+{
+  "msg": "操作成功",
+  "code": 200,
+  "data": [
+    {
+      "creatorId": null,
+      "createBy": "admin",
+      "createTime": "2026-08-25 22:30:04",
+      "updateBy": null,
+      "updateTime": null,
+      "remark": null,
+      "deptId": 875,
+      "parentId": 0,
+      "ancestors": "0",
+      "deptName": "虚拟应用公司",
+      "orderNum": 0,
+      "leader": "超级管理员",
+      "phone": "15888888888",
+      "email": null,
+      "status": "0",
+      "delFlag": "0",
+      "parentName": null,
+      "children": [],
+      "updatorId": null
+    },
+    {
+      "creatorId": null,
+      "createBy": "admin",
+      "createTime": "2026-08-25 22:30:25",
+      "updateBy": null,
+      "updateTime": null,
+      "remark": null,
+      "deptId": 876,
+      "parentId": 875,
+      "ancestors": "0,875",
+      "deptName": "项目研发部",
+      "orderNum": 0,
+      "leader": "吴同",
+      "phone": "15365128327",
+      "email": null,
+      "status": "0",
+      "delFlag": "0",
+      "parentName": null,
+      "children": [],
+      "updatorId": null
+    }
+  ]
+}

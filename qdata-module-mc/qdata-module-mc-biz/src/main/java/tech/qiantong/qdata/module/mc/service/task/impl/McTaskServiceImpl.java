@@ -3,6 +3,7 @@ package tech.qiantong.qdata.module.mc.service.task.impl;
 import cn.hutool.core.date.DateUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.github.yulichang.wrapper.MPJLambdaWrapper;
 import com.google.common.collect.Lists;
@@ -12,6 +13,7 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tech.qiantong.qdata.common.constant.HttpStatus;
 import tech.qiantong.qdata.common.constant.ScheduleConstants;
@@ -33,6 +35,8 @@ import tech.qiantong.qdata.common.utils.object.BeanUtils;
 import tech.qiantong.qdata.module.att.api.sourceSystem.dto.AttSourceSystemRespDTO;
 import tech.qiantong.qdata.module.att.api.sourceSystem.service.IAttSourceSystemApiService;
 import tech.qiantong.qdata.module.da.api.datasource.dto.DaDatasourceRespDTO;
+import tech.qiantong.qdata.module.da.api.datasource.dto.DaDatasourceProjectRelRespDTO;
+import tech.qiantong.qdata.module.da.api.service.asset.IDaAssetApiOutService;
 import tech.qiantong.qdata.module.da.api.service.asset.IDaDatasourceApiService;
 import tech.qiantong.qdata.module.mc.api.service.task.IMcTaskApiService;
 import tech.qiantong.qdata.module.mc.controller.admin.metadata.vo.*;
@@ -87,6 +91,9 @@ public class McTaskServiceImpl extends ServiceImpl<McTaskMapper, McTaskDO> imple
     private IMcTaskScopeService mcTaskScopeService;
     @Resource
     private IDaDatasourceApiService daDatasourceApiService;
+    /** 元数据失效时同步下架关联资产 */
+    @Resource
+    private IDaAssetApiOutService daAssetApiOutService;
     @Resource
     private IMcTaskInstanceService mcTaskInstanceService;
     @Resource
@@ -186,6 +193,7 @@ public class McTaskServiceImpl extends ServiceImpl<McTaskMapper, McTaskDO> imple
         validateDuplicateTask(createReqVO, null);
 
         McTaskDO dictType = BeanUtils.toBean(createReqVO, McTaskDO.class);
+        fillTaskProject(dictType);
         if (StringUtils.isEmpty(dictType.getStatus())) {
             dictType.setStatus(SchedulerStatusEnum.DISABLED.getValue());
         }
@@ -233,6 +241,7 @@ public class McTaskServiceImpl extends ServiceImpl<McTaskMapper, McTaskDO> imple
 
         // 1. Update collection tasks
         McTaskDO updateObj = BeanUtils.toBean(updateReqVO, McTaskDO.class);
+        fillTaskProject(updateObj);
         int rows = mcTaskMapper.updateById(updateObj);
 
         // 2. Query scheduling information
@@ -597,6 +606,15 @@ public class McTaskServiceImpl extends ServiceImpl<McTaskMapper, McTaskDO> imple
         return new HashMap<>();
     }
 
+    /**
+     * 执行一次元数据采集。
+     *
+     * <p>必须显式 NOT_SUPPORTED：本类有类级 @Transactional，而采集是几十秒的长流程。
+     * 如果跑在同一个外层事务里，收尾的状态/统计更新会和内部 REQUIRES_NEW 的写互相等锁
+     * （Lock wait timeout），导致整体回滚——实例永远停在"运行中"、日志和统计数为 0。
+     * 采集过程中每个库/表都有独立事务（mcTableTxService），不依赖外层事务。
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @Override
     public boolean runDaDiscoveryTask(Long taskId) {
 
@@ -664,20 +682,113 @@ public class McTaskServiceImpl extends ServiceImpl<McTaskMapper, McTaskDO> imple
     }
 
     private boolean checkTaskRunLock(String redisKey) {
+        return !isRunningLocked(redisKey);
+    }
+
+    private boolean acquireRunLock(String redisKey) {
+        if (isRunningLocked(redisKey)) {
+            return false;
+        }
+        redisService.set(redisKey, "1", 60 * 60 * 12);
+        return true;
+    }
+
+    /**
+     * 判断锁是否真的"还在跑"。
+     *
+     * <p>锁的 TTL 是 12 小时，如果进程在采集中被重启/杀掉，finally 里的释放不会执行，
+     * 锁就会残留到 TTL 到期——用户会一直看到 "Previous task is still running"。
+     * 所以这里加一层自愈：锁存在但数据库里没有任何"运行中"的实例时，视为残留锁直接清掉。
+     */
+    private boolean isRunningLocked(String redisKey) {
         String status = redisService.get(redisKey);
-        if (StringUtils.isNotBlank(status) && "1".equals(status)) {
+        if (StringUtils.isBlank(status) || !"1".equals(status)) {
+            return false;
+        }
+        Long taskId = parseTaskIdFromLockKey(redisKey);
+        if (taskId != null && !hasRunningInstance(taskId)) {
+            // 没有运行中的实例：锁是残留的，清掉后继续执行
+            redisService.delete(redisKey);
             return false;
         }
         return true;
     }
 
-    private boolean acquireRunLock(String redisKey) {
-        String status = redisService.get(redisKey);
-        if (StringUtils.isNotBlank(status) && "1".equals(status)) {
-            return false;
+    private Long parseTaskIdFromLockKey(String redisKey) {
+        try {
+            String suffix = redisKey.substring(redisKey.lastIndexOf(':') + 1);
+            return Long.valueOf(suffix);
+        } catch (Exception e) {
+            return null;
         }
-        redisService.set(redisKey, "1", 60 * 60 * 12);
-        return true;
+    }
+
+    /** 运行中实例超过这个时长视为僵死（进程重启/被杀导致收尾没跑） */
+    private static final long STALE_RUNNING_MINUTES = 3L;
+
+    /**
+     * 该任务是否真的还有"运行中"（status=1）的实例。
+     *
+     * <p>进程被重启时实例来不及收尾，会永远停在"运行中"，进而让锁一直被认为有效。
+     * 所以这里先把超时的"运行中"实例收尾成失败，再判断是否还有活跃实例。
+     */
+    private boolean hasRunningInstance(Long taskId) {
+        try {
+            closeStaleRunningInstances(taskId);
+            QueryWrapper<McTaskInstanceDO> wrapper = new QueryWrapper<>();
+            wrapper.eq("task_id", taskId)
+                    .eq("status", "1")
+                    .eq("del_flag", "0");
+            Long count = mcTaskInstanceService.count(wrapper);
+            return count != null && count > 0;
+        } catch (Exception e) {
+            // 查询失败时保守处理：认为还在跑，避免并发采集
+            return true;
+        }
+    }
+
+    /** 把超时未结束的"运行中"实例收尾成失败，避免僵尸实例永久占锁 */
+    private void closeStaleRunningInstances(Long taskId) {
+        Date deadline = new Date(System.currentTimeMillis() - STALE_RUNNING_MINUTES * 60 * 1000L);
+        QueryWrapper<McTaskInstanceDO> query = new QueryWrapper<>();
+        query.eq("task_id", taskId)
+                .eq("status", "1")
+                .eq("del_flag", "0")
+                .isNull("end_time")
+                .lt("start_time", deadline);
+        List<McTaskInstanceDO> staleList = mcTaskInstanceService.list(query);
+        if (staleList == null || staleList.isEmpty()) {
+            return;
+        }
+        for (McTaskInstanceDO stale : staleList) {
+            stale.setStatus("2");
+            stale.setEndTime(new Date());
+            stale.setFailCause("执行被中断（服务重启或进程退出），已自动标记失败");
+            try {
+                stale.setDuration((stale.getEndTime().getTime() - stale.getStartTime().getTime()) / 1000);
+            } catch (Exception ignored) {
+                // 时间异常时不影响收尾
+            }
+            mcTaskInstanceService.updateById(stale);
+        }
+        log.warn("Closed {} stale running collection instance(s) for task {}", staleList.size(), taskId);
+    }
+
+    /** 采集任务没有项目上下文时，继承数据源绑定的第一个项目。 */
+    private void fillTaskProject(McTaskDO task) {
+        if (task == null || task.getProjectId() != null || task.getDatasourceId() == null) {
+            return;
+        }
+        try {
+            List<DaDatasourceProjectRelRespDTO> projects = daDatasourceApiService.getDatasourceProjects(task.getDatasourceId());
+            if (projects != null && !projects.isEmpty()) {
+                DaDatasourceProjectRelRespDTO project = projects.get(0);
+                task.setProjectId(project.getProjectId());
+                task.setProjectCode(project.getProjectCode());
+            }
+        } catch (Exception e) {
+            log.warn("采集任务继承数据源项目失败，datasourceId={}", task.getDatasourceId(), e);
+        }
     }
 
     private McTaskInstanceDO createTaskInstance(McTaskRespVO task) {
@@ -687,6 +798,8 @@ public class McTaskServiceImpl extends ServiceImpl<McTaskMapper, McTaskDO> imple
                 .sourceSystemName(task.getSourceSystemName())
                 .collectionMode(task.getCollectionMode())
                 .collectionScope(task.getCollectionScope())
+                .projectId(task.getProjectId())
+                .projectCode(task.getProjectCode())
                 .status("1")
                 .successCount(0L)
                 .failCount(0L)
@@ -728,22 +841,80 @@ public class McTaskServiceImpl extends ServiceImpl<McTaskMapper, McTaskDO> imple
         instance.setStatus("9");
         instance.setEndTime(new Date());
         instance.setDuration((instance.getEndTime().getTime() - instance.getStartTime().getTime()) / 1000);
-        mcTaskInstanceService.updateById(instance);
+        persistInstanceStatus(instance, "9");
     }
 
+    /**
+     * 用显式 UpdateWrapper 落终态。
+     *
+     * <p>这里不用 updateById：实例对象来自 builder + 事务内 insert，历史上出现过
+     * 终态没写进库、列表一直显示"运行中"的情况，显式按 id 更新列更可靠。
+     */
+    private void persistInstanceStatus(McTaskInstanceDO instance, String status) {
+        try {
+            UpdateWrapper<McTaskInstanceDO> wrapper = new UpdateWrapper<>();
+            // 状态、耗时与统计数一次写全：只写状态会导致列表显示成功但数量全是 0
+            wrapper.set("status", status)
+                    .set("end_time", instance.getEndTime())
+                    .set("duration", instance.getDuration())
+                    .set("total_count", instance.getTotalCount())
+                    .set("success_count", instance.getSuccessCount())
+                    .set("fail_count", instance.getFailCount())
+                    .set("add_count", instance.getAddCount())
+                    .set("update_count", instance.getUpdateCount())
+                    .set("del_count", instance.getDelCount())
+                    .set("valid_flag", instance.getValidFlag())
+                    .set(instance.getFailCause() != null, "fail_cause", instance.getFailCause())
+                    .eq("id", instance.getId());
+            int rows = mcTaskInstanceService.getBaseMapper().update(null, wrapper);
+            if (rows == 0) {
+                log.warn("Collection instance terminal status not persisted: instanceId={}, status={}", instance.getId(), status);
+            }
+        } catch (Exception e) {
+            log.warn("Persist collection instance status failed: instanceId={}, reason={}", instance.getId(), e.getMessage());
+        }
+    }
 
     private void markFail(McTaskInstanceDO instance, Exception e) {
         instance.setStatus("2");
         instance.setFailCause(e.getMessage());
         instance.setEndTime(new Date());
         instance.setDuration((instance.getEndTime().getTime() - instance.getStartTime().getTime()) / 1000);
-        mcTaskInstanceService.updateById(instance);
+        persistInstanceStatus(instance, "2");
     }
 
     private void finalizeTask(String redisKey, McTaskInstanceDO instance) {
         safeLog(instance.getId(), instance.getTaskId(), "FINALIZE_SESSION");
         safeLog(instance.getId(), instance.getTaskId(), MessageUtils.messageEn("mc.log.task.end"));
+        // 兜底：正常路径已写入终态；如果实例仍是"运行中"，说明收尾没落到库，
+        // 会让列表一直显示运行中、并让下一次采集被判为 running。
+        try {
+            // 用独立事务写终态：外层流程若回滚，也不会把状态更新一起带走
+            mcTableTxService.runInNewTx(() -> finishUnsettledInstance(instance.getId()));
+        } catch (Exception e) {
+            log.warn("Force-finish collection instance failed: instanceId={}, reason={}", instance.getId(), e.getMessage());
+        }
         redisService.set(redisKey, "2", 300);
+    }
+
+    /** 在独立事务里把仍停留在"运行中"的实例收尾 */
+    private Void finishUnsettledInstance(Long instanceId) {
+        try {
+            McTaskInstanceDO current = mcTaskInstanceService.getById(instanceId);
+            if (current != null && "1".equals(current.getStatus())) {
+                current.setStatus("2");
+                current.setEndTime(new Date());
+                current.setFailCause("采集结束时未写入终态，已自动标记失败");
+                if (current.getStartTime() != null) {
+                    current.setDuration((current.getEndTime().getTime() - current.getStartTime().getTime()) / 1000);
+                }
+                mcTaskInstanceService.updateById(current);
+                log.warn("Collection instance {} finished without terminal status; forced to failed", current.getId());
+            }
+        } catch (Exception e) {
+            log.warn("Force-finish collection instance failed: instanceId={}, reason={}", instanceId, e.getMessage());
+        }
+        return null;
     }
 
     private DaDatasourceRespDTO prepareDatasource(McTaskRespVO task, McTaskInstanceDO instance) {
@@ -1176,8 +1347,35 @@ public class McTaskServiceImpl extends ServiceImpl<McTaskMapper, McTaskDO> imple
             for (McTableRespVO resp : tablesOnlyInResp) {
                 safeLog(instanceId, taskId, MessageUtils.messageEn("mc.log.db.table.delete", resp.getTableName()));
             }
-            List<Long> collect = tablesOnlyInResp.stream().map(a -> a.getId()).collect(Collectors.toList());
-            mcTableService.removeMcTable(collect);
+                    // 源表已删除：
+                    //  - 未发布（status=0）的元数据直接清掉，避免台账堆积垃圾
+                    //  - 已发布（status=1）的不删除，标记失效并下架关联资产，保留可追溯性
+                    List<Long> unpublishedIds = new ArrayList<>();
+                    List<Long> publishedIds = new ArrayList<>();
+                    for (McTableRespVO resp : tablesOnlyInResp) {
+                        if ("1".equals(resp.getStatus())) {
+                            publishedIds.add(resp.getId());
+                        } else {
+                            unpublishedIds.add(resp.getId());
+                        }
+                    }
+                    if (CollectionUtils.isNotEmpty(unpublishedIds)) {
+                        mcTableService.removeMcTable(unpublishedIds);
+                    }
+                    if (CollectionUtils.isNotEmpty(publishedIds)) {
+                        String reason = "源表已删除（" + dbScope.getDbName() + "，采集时间 "
+                                + DateUtil.format(new Date(), "yyyy-MM-dd HH:mm:ss") + "），已自动标记失效";
+                        mcTableService.markInvalid(publishedIds, reason);
+                        for (Long tableId : publishedIds) {
+                            try {
+                                int offline = daAssetApiOutService.offlineByMcTableId(tableId, reason);
+                                safeLog(instanceId, taskId, "源表已删除，元数据置为失效并下架关联资产：" + tableId
+                                        + "，下架资产数=" + offline);
+                            } catch (Exception e) {
+                                safeLog(instanceId, taskId, "源表已删除，但资产下架失败：" + tableId + "，" + e.getMessage());
+                            }
+                        }
+                    }
         }
         safeLog(instanceId, taskId, MessageUtils.messageEn("mc.log.db.complete", dbScope.getDbName(), addCount, updateCount, delCount, successCount));
 
@@ -1209,6 +1407,17 @@ public class McTaskServiceImpl extends ServiceImpl<McTaskMapper, McTaskDO> imple
         if (matched != null) {
 
             safeLog(instanceId, taskId, MessageUtils.messageEn("mc.log.table.exist", table.getTableName()));
+                // 源表曾经被删（status=2 失效），这次又采到了：显式恢复为「待发布」。
+                // 走独立更新而不是靠 VO 回写，避免"表未变化就跳过 update"把状态留在失效态。
+                if ("2".equals(matched.getStatus())) {
+                    String restoreRemark = "源表已恢复，等待重新发布（"
+                            + DateUtil.format(new Date(), "yyyy-MM-dd HH:mm:ss") + "）";
+                    table.setStatus("0");
+                    table.setRemark(restoreRemark);
+                    final Long restoredId = matched.getId();
+                    mcTableTxService.runInNewTx(() -> mcTableService.markRestored(restoredId, restoreRemark));
+                    safeLog(instanceId, taskId, "源表已恢复，元数据置回待发布：" + table.getTableName());
+                }
 
             table.setId(matched.getId());
 
@@ -1227,6 +1436,8 @@ public class McTaskServiceImpl extends ServiceImpl<McTaskMapper, McTaskDO> imple
 
                 safeLog(instanceId, taskId, MessageUtils.messageEn("mc.log.table.updated", table.getTableName()));
 
+                // 采集是「删字段 + 重建」：重建前把人工分级按字段名带过去，否则每次采集都会丢敏感等级
+                preserveSensitiveLevels(matched.getId(), table.getTaskId() != null ? table.getTaskId() : taskId, columnReqDTOS);
                 removeMcColumn(table, instance, dbScope);
             } else {
                 safeLog(instanceId, taskId, MessageUtils.messageEn("mc.log.table.unchanged", table.getTableName()));
@@ -1274,6 +1485,39 @@ public class McTaskServiceImpl extends ServiceImpl<McTaskMapper, McTaskDO> imple
         mcColumnService.removeMcColumn(createReqVO);
     }
 
+    /**
+     * 采集会删掉整张表的字段再重建；重建前按字段名把人工设置的敏感等级带过去，
+     * 否则每跑一次采集，台账里做的分级就会丢一次。
+     */
+    private void preserveSensitiveLevels(Long tableId, Long taskId, List<McColumnSaveReqVO> reqColumns) {
+        if (tableId == null || CollectionUtils.isEmpty(reqColumns)) {
+            return;
+        }
+        McColumnRespVO query = new McColumnRespVO();
+        query.setTableId(tableId);
+        // getMcColumnList 同时按 taskId + tableId 过滤，少传一个就查不到旧字段
+        query.setTaskId(taskId);
+        List<McColumnRespVO> oldColumns = mcColumnService.getMcColumnList(query);
+        if (CollectionUtils.isEmpty(oldColumns)) {
+            return;
+        }
+        Map<String, Long> levelByColumn = new HashMap<>();
+        for (McColumnRespVO old : oldColumns) {
+            if (StringUtils.isNotBlank(old.getColumnName()) && old.getSafetyLevelId() != null) {
+                levelByColumn.put(old.getColumnName(), old.getSafetyLevelId());
+            }
+        }
+        if (levelByColumn.isEmpty()) {
+            return;
+        }
+        for (McColumnSaveReqVO req : reqColumns) {
+            Long levelId = levelByColumn.get(req.getColumnName());
+            if (levelId != null) {
+                req.setSafetyLevelId(levelId);
+            }
+        }
+    }
+
     private boolean isTableUpdated(McTableSaveReqVO reqTable, McTableRespVO respTable, List<McColumnSaveReqVO> reqColumns, List<McColumnRespVO> respColumns) {
 
         // 1️⃣ Table comments are inconsistent → Update
@@ -1282,6 +1526,11 @@ public class McTaskServiceImpl extends ServiceImpl<McTaskMapper, McTaskDO> imple
         Set<String> type = new HashSet<>();//Change type collection
         String reqComment = StringUtils.defaultString(reqTable.getTableComment());
         String respComment = StringUtils.defaultString(respTable.getTableComment());
+        // 源库没有注释时保留人工补全的中文名：否则每次采集都会把台账里补的表注释擦回空值
+        if (StringUtils.isBlank(reqComment) && StringUtils.isNotBlank(respComment)) {
+            reqTable.setTableComment(respComment);
+            reqComment = respComment;
+        }
         if (!reqComment.equals(respComment)) {
             result = true;
             updateMsg.append("Table comment changed; previous comment: ")

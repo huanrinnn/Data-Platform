@@ -88,8 +88,17 @@ import java.util.concurrent.Future;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
 @Service
 public class QualityTaskExecutorServiceImpl implements QualityTaskExecutorService {
+
+    /**
+     * 质量任务执行锁的 TTL（秒）。执行过程中会在每个数据源/每条规则前续期，
+     * 所以长任务不会因锁过期被并发触发；进程崩溃时最多占用这么久。
+     */
+    private static final long LOCK_TTL_SECONDS = 1200L;
 
 //    @Autowired
 //    private QualityRuleService qualityRuleService;
@@ -146,28 +155,92 @@ public class QualityTaskExecutorServiceImpl implements QualityTaskExecutorServic
         String key = "executeQualityTask-" + taskId;
         String status = redisService.get(key);
         if (StringUtils.isNotEmpty(status) && StringUtils.equals("1", status)) {
-            throw new ServiceException("quality.error.task.running", "Previous task is still running, please try again later");
+            // 锁还在，但只有"确实存在未结束且在有效期内的执行记录"才算真在跑。
+            // 否则就是进程崩溃/重启留下的残锁：以前只能干等 20 分钟 TTL 过期，
+            // 用户看到的症状就是"点了执行没反应/一直提示上一次还在运行"。
+            if (iDppQualityLogService.hasOpenLogWithin(taskId, LOCK_TTL_SECONDS * 1000L)) {
+                throw new ServiceException("quality.error.task.running", "Previous task is still running, please try again later");
+            }
+            log.warn("清理残留的质量任务执行锁：taskId={}", taskId);
+            redisService.delete(key);
         }
-        redisService.set(key, "1", 1200);
+        redisService.set(key, "1", LOCK_TTL_SECONDS);
 
-        qualityTaskExecutor.submit(() -> executeQualityTask(taskId,key));
+        qualityTaskExecutor.submit(() -> executeQualityTask(taskId, key));
     }
 
-    public void executeQualityTask(String taskId,String key) {
-
+    /**
+     * 执行入口（线程池内运行）。
+     *
+     * <p>无论成功、失败还是抛异常，都必须把本次执行记录收尾（写 end_time / success_flag），
+     * 并释放执行锁 —— 否则界面永远显示"执行中"，下一次执行还会被"上一次还在运行"挡住。
+     * 之前这里没有 try/finally：规则取列、日志汇总等环节一旦抛异常，实例就永远卡在运行中。
+     *
+     * @param taskId 质量任务 id
+     * @param key    执行锁的 Redis key
+     */
+    public void executeQualityTask(String taskId, String key) {
         // Create a TaskLogger instance and specify the folder and file name where the log file is stored.
         String tmpFilePath = "taskLog-" + IdUtil.simpleUUID() + ".txt";
         HttpTaskLogger logger = new HttpTaskLogger(prefixUrl, tmpFilePath);
+        try {
+            doExecuteQualityTask(taskId, key, logger);
+        } catch (Throwable t) {
+            String errorMessage = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+            log.error("质量任务执行异常：taskId={}", taskId, t);
+            try {
+                logger.log("Task execution aborted: " + errorMessage);
+            } catch (Exception ignored) {
+                // 日志文件写不进去也不能影响收尾
+            }
+            try {
+                // 兜底放弃：把该任务所有未结束的执行记录收尾成失败，避免停留在"执行中"
+                int closed = iDppQualityLogService.closeOpenLogs(taskId, "执行异常中断：" + errorMessage);
+                if (closed > 0) {
+                    log.warn("执行异常，已收尾 {} 条未结束的执行记录，taskId={}", closed, taskId);
+                }
+            } catch (Exception ex) {
+                log.warn("收尾质量执行记录失败：taskId={}, error={}", taskId, ex.getMessage());
+            }
+        } finally {
+            try {
+                logger.close();
+            } catch (Exception ignored) {
+                // 释放日志资源失败不影响主流程
+            }
+            try {
+                redisService.set(key, "2", 60);
+            } catch (Exception ex) {
+                log.warn("释放质量任务执行锁失败：taskId={}, error={}", taskId, ex.getMessage());
+            }
+        }
+    }
+
+    /**
+     * 真正执行质量任务的主体。
+     *
+     * @param taskId 质量任务 id
+     * @param key    执行锁 key（执行过程中续期，避免长任务锁提前过期被并发触发）
+     * @param logger 任务日志
+     */
+    public void doExecuteQualityTask(String taskId, String key, HttpTaskLogger logger) {
         logger.log(MessageUtils.messageEn("quality.log.task.start"));
+
+        //0. 先把该任务遗留的未结束记录收尾（服务重启、执行器异常都会留下这种记录，界面会一直显示"执行中"）
+        try {
+            int closedOpen = iDppQualityLogService.closeOpenLogs(taskId, "上一次执行异常中断，已自动结束");
+            if (closedOpen > 0) {
+                logger.log("Closed " + closedOpen + " unfinished execution record(s) left by previous run");
+            }
+        } catch (Exception e) {
+            logger.log("Failed to close unfinished execution records: " + e.getMessage());
+        }
 
         //1. Query basic information of the task
         DppQualityTaskRespVO dppQualityTaskById = iDppQualityTaskService.getDppQualityTaskById(JSONUtils.convertToLong(taskId));
         if(dppQualityTaskById == null){
             logger.log(MessageUtils.messageEn("quality.log.task.query.empty"));
             logger.log(MessageUtils.messageEn("quality.log.task.end"));
-            // After the task is completed, close the logger and release resources
-            logger.close();
-            redisService.set(key, "3", 300);
             return;
         }
 
@@ -193,9 +266,6 @@ public class QualityTaskExecutorServiceImpl implements QualityTaskExecutorServic
             logger.log(MessageUtils.messageEn("quality.log.datasource.list.empty"));
             logger.log(MessageUtils.messageEn("quality.log.task.end"));
             updateQualityLog(taskLogId,"1");
-            // After the task is completed, close the logger and release resources
-            logger.close();
-            redisService.set(key, "3", 300);
             return;
         }
         logger.log(MessageUtils.messageEn("quality.log.datasource.list.count", qualityTaskObjDOList.size()));
@@ -208,6 +278,8 @@ public class QualityTaskExecutorServiceImpl implements QualityTaskExecutorServic
             Long datasourceId = entry.getKey();          // I.e. daDatasourceById
             List<Long> idList = entry.getValue();        // id collection
 
+            // 长任务续期：避免执行时间超过锁 TTL 后被并发触发
+            redisService.set(key, "1", LOCK_TTL_SECONDS);
             logger.log(MessageUtils.messageEn("quality.log.datasource.connecting"));
             //5. Obtain basic information about data sources
             DaDatasourceDO daDatasourceById = iDaDatasourceQualityService.getDaDatasourceById(datasourceId);
@@ -253,11 +325,22 @@ public class QualityTaskExecutorServiceImpl implements QualityTaskExecutorServic
             logger.log(MessageUtils.messageEn("quality.log.rules.process"));
             //Round robin rules
             for (DppQualityTaskEvaluateDO dppQualityTaskEvaluateDO : dppQualityTaskEvaluateList) {
+                // 每个规则前续期一次，长任务不会被当成"锁过期"
+                redisService.set(key, "1", LOCK_TTL_SECONDS);
                 //8. Encapsulation rule retrieval method
                 QualityRuleEntity qualityRuleEntity = new QualityRuleEntity(dppQualityTaskEvaluateDO);
                 logger.log(MessageUtils.messageEn("quality.log.rule.prepare"));
                 qualityRuleEntity.setTaskLogId(taskLogId);
-                List<DbColumn> tableColumns = dbQuery.getTableColumns(dbQueryProperty, qualityRuleEntity.getTableName());
+                List<DbColumn> tableColumns;
+                try {
+                    // 取列失败（连接被掐断、表被删等）只跳过这条规则，不能让整个任务卡死
+                    tableColumns = dbQuery.getTableColumns(dbQueryProperty, qualityRuleEntity.getTableName());
+                } catch (Exception e) {
+                    logger.log(MessageUtils.messageEn("quality.log.rule.columns.fail"));
+                    taskFailed = true;
+                    failureMessages.add("Unable to load columns for rule " + qualityRuleEntity.getId() + ": " + e.getMessage());
+                    continue;
+                }
                 if(CollectionUtils.isEmpty(tableColumns)){
                     logger.log(MessageUtils.messageEn("quality.log.rule.columns.fail"));
                     taskFailed = true;
@@ -298,9 +381,6 @@ public class QualityTaskExecutorServiceImpl implements QualityTaskExecutorServic
                 taskFailed ? String.join("; ", failureMessages) : null
         );
         logger.log(MessageUtils.messageEn("quality.log.task.end"));
-        // After the task is completed, close the logger and release resources
-        logger.close();
-        redisService.set(key, "2", 300);
     }
 
     private void updateQualityLogSummary(Long taskLogId) {

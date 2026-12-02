@@ -78,7 +78,7 @@ public class StatisticsPromptBuilder {
                 "selectColumnDescription":["sql中select的字段注释"],
                 "explanation": "查询说明",
                 "dimension": "sql中select的维度字段,这个字段只有一个",
-                "measure": "sql中select的维度度量字段，这个字段可以存在多个",
+                "measure": ["sql中select的度量字段,可以有多个"],
                 "timeGrain": "时间粒度"
             }
             """;
@@ -191,13 +191,13 @@ public class StatisticsPromptBuilder {
                     输出JSON格式：
                     {
                         "success":"如果问题非规则内的为false，规则内为true",
-                        "msg": "非规则内的请将你的回答放到这里,不要直接用用户的提问进行回复"
+                        "msg": "非规则内的请将你的回答放到这里,不要直接用用户的提问进行回复",
                         "sql": "生成的SQL，必须对SQL进行格式化",
                         "selectColumn":["sql中select的字段"],
                         "selectColumnDescription":["sql中select的字段注释"],
                         "explanation": "查询说明",
                         "dimension": "sql中select的维度字段,这个字段只有一个",
-                        "measure": "sql中select的维度度量字段，这个字段可以存在多个",
+                        "measure": ["sql中select的度量字段,可以有多个"],
                         "timeGrain": "时间粒度"
                     }
                     """);

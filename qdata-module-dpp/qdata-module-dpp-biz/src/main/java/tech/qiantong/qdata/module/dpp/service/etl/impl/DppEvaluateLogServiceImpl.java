@@ -146,18 +146,39 @@ public class DppEvaluateLogServiceImpl  extends ServiceImpl<DppEvaluateLogMapper
                 .eq(DppEvaluateLogDO::getTaskLogId, taskLogId)
                 .eq(DppEvaluateLogDO::getValidFlag, "1")); // Add conditions if needed
 
-        Long total = list.stream()
+        // 执行器对"规则算不出来"（如枚举值没配、列取不到、SQL 报错）的规则会写 problem_total = -1 当哨兵。
+        // 这种行不能参与求和：否则 -1 会把真实问题数抵掉（例如 7 条问题被算成 5 条），得分也跟着虚高，
+        // 前端"错误数量"和错误明细返回的条数就对不上了。这里只累加有效行，并单独统计失败规则数。
+        long total = list.stream()
+                .filter(DppEvaluateLogServiceImpl::isValidResult)
                 .mapToLong(log -> log.getTotal() == null ? 0L : log.getTotal())
                 .sum();
 
-        Long problemTotal = list.stream()
+        long problemTotal = list.stream()
+                .filter(DppEvaluateLogServiceImpl::isValidResult)
                 .mapToLong(log -> log.getProblemTotal() == null ? 0L : log.getProblemTotal())
                 .sum();
+
+        long failedRules = list.stream()
+                .filter(log -> !isValidResult(log))
+                .count();
 
         Map<String, Object> summary = new HashMap<>();
         summary.put("total", total);
         summary.put("problemTotal", problemTotal);
+        // 规则执行失败的条数：数量与明细对不上时，前端可以据此提示"有 N 条规则未算出结果"
+        summary.put("failedRules", failedRules);
         return summary;
+    }
+
+    /**
+     * 规则结果是否有效（problem_total 为负数表示该规则执行失败，不是真实问题数）。
+     *
+     * @param log 规则执行记录
+     * @return true 表示参与汇总
+     */
+    private static boolean isValidResult(DppEvaluateLogDO log) {
+        return log.getProblemTotal() == null || log.getProblemTotal() >= 0;
     }
 
 

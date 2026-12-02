@@ -79,13 +79,25 @@ public class DppQualityLogServiceImpl  extends ServiceImpl<DppQualityLogMapper,D
             // Get total and problem count (ensure null safety)
             Long total = map.get("total") == null ? 0L : (Long) map.get("total");
             Long problemTotal = map.get("problemTotal") == null ? 0L : (Long) map.get("problemTotal");
+            // 执行器对"算不出来"的规则会写 problem_total = -1（哨兵），累加后会出现
+            // "问题数据 -13 条"、得分 103 这种越界值。统一夹到合法区间。
+            if (problemTotal == null || problemTotal < 0) {
+                problemTotal = 0L;
+            }
+            if (total == null || total < 0) {
+                total = 0L;
+            }
 
             // Calculate quality score (percentage, two decimal places)
             BigDecimal score = BigDecimal.ZERO;
             if (total > 0) {
-                score = BigDecimal.valueOf(total - problemTotal)
+                long correct = Math.max(0L, total - problemTotal);
+                score = BigDecimal.valueOf(correct)
                         .multiply(BigDecimal.valueOf(100))
                         .divide(BigDecimal.valueOf(total), 2, RoundingMode.HALF_UP);
+                if (score.compareTo(BigDecimal.valueOf(100)) > 0) {
+                    score = BigDecimal.valueOf(100);
+                }
             }
 
             // Set score and problem count
@@ -259,4 +271,5 @@ public class DppQualityLogServiceImpl  extends ServiceImpl<DppQualityLogMapper,D
         messageMeta.put("errorNumber", problemTotal);
         messageService.send(7L, messageSaveReqDTO, messageMeta);
     }
+
 }

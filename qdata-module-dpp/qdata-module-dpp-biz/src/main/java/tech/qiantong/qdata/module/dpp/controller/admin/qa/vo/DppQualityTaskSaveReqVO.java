@@ -129,8 +129,9 @@ public class DppQualityTaskSaveReqVO extends BaseEntity {
     @Schema(description = "资产id")
     private Long assetId;
 
+    /** 项目隔离 */
+    private Long projectId;
 
-
-
+    private String projectCode;
 
 }

@@ -39,9 +39,9 @@ import java.util.Optional;
 public interface TableRepository extends Neo4jRepository<TableNode, Long> {
 //    Optional<TableNode> findByTableNameAndDatasourceId(String tableName,Long datasourceId);
 
-    Optional<TableNode> findByTableNameAndDatasourceHostPort(String tableName,String datasourceHostPort);
+    Optional<TableNode> findByTableNameAndDatasourceHostPortAndDbName(String tableName, String datasourceHostPort, String dbName);
 
-    @Query(value = "MATCH (currentTable:Table {datasourceHostPort: $datasourceHostPort,tableName: $tableName})  " +
+    @Query(value = "MATCH (currentTable:Table {datasourceHostPort: $datasourceHostPort,dbName: $dbName,tableName: $tableName})  " +
             "  " +
             "OPTIONAL MATCH (currentTable)<-[r1:TASK_TO_TABLE]-(sourceTask:Task)  " +
             "OPTIONAL MATCH (sourceTask)<-[r2:TABLE_TO_TASK]-(sourceTable:Table)  " +
@@ -52,5 +52,7 @@ public interface TableRepository extends Neo4jRepository<TableNode, Long> {
             "  currentTable,  " +
             "  collect(DISTINCT sourceTask) + collect(DISTINCT targetTask) AS tasks,  " +
             "  [currentTable] + collect(DISTINCT sourceTable) + collect(DISTINCT targetTable) AS tables")
-    Optional<LineageDTO> findLineage(@Param("datasourceHostPort") String datasourceHostPort, @Param("tableName") String tableName);
+    Optional<LineageDTO> findLineage(@Param("datasourceHostPort") String datasourceHostPort,
+                                     @Param("dbName") String dbName,
+                                     @Param("tableName") String tableName);
 }

@@ -46,6 +46,11 @@ public interface IMcColumnService extends IService<McColumnDO> {
     int updateMcColumn(McColumnSaveReqVO updateReqVO);
 
     /**
+     * 只更新字段的敏感等级（null 表示取消分级）
+     */
+    int updateSensitiveLevel(Long id, Long safetyLevelId);
+
+    /**
      * Delete metadata field information
      *
      * @param idList metadata field information number

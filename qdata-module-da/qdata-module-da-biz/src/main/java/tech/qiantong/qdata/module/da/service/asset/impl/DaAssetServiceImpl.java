@@ -23,6 +23,7 @@ import cn.hutool.json.JSONObject;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.github.yulichang.wrapper.MPJLambdaWrapper;
@@ -76,6 +77,7 @@ import tech.qiantong.qdata.module.da.controller.admin.assetchild.geo.vo.DaAssetG
 import tech.qiantong.qdata.module.da.controller.admin.assetchild.gis.vo.DaAssetGisRespVO;
 import tech.qiantong.qdata.module.da.controller.admin.assetchild.gis.vo.DaAssetGisSaveReqVO;
 import tech.qiantong.qdata.module.da.controller.admin.assetchild.projectRel.vo.DaAssetProjectRelSaveReqVO;
+import tech.qiantong.qdata.module.da.dal.dataobject.assetchild.projectRel.DaAssetProjectRelDO;
 import tech.qiantong.qdata.module.da.controller.admin.assetchild.theme.vo.DaAssetThemeRelPageReqVO;
 import tech.qiantong.qdata.module.da.controller.admin.assetchild.theme.vo.DaAssetThemeRelRespVO;
 import tech.qiantong.qdata.module.da.controller.admin.assetchild.video.vo.DaAssetVideoRespVO;
@@ -86,6 +88,7 @@ import tech.qiantong.qdata.module.da.dal.dataobject.assetColumn.DaAssetColumnDO;
 import tech.qiantong.qdata.module.da.dal.dataobject.assetchild.file.DaAssetFileDO;
 import tech.qiantong.qdata.module.da.dal.dataobject.assetchild.files.DaAssetFilesDO;
 import tech.qiantong.qdata.module.da.dal.dataobject.daAssetApply.DaAssetApplyDO;
+import tech.qiantong.qdata.module.da.dal.dataobject.datasource.DaDatasourceProjectRelDO;
 import tech.qiantong.qdata.module.da.dal.dataobject.datasource.DaDatasourceDO;
 import tech.qiantong.qdata.module.da.dal.dataobject.discovery.DaDiscoveryTaskDO;
 import tech.qiantong.qdata.module.da.dal.dataobject.sensitiveLevel.DaSensitiveLevelDO;
@@ -103,11 +106,13 @@ import tech.qiantong.qdata.module.da.service.assetchild.files.IDaAssetFilesServi
 import tech.qiantong.qdata.module.da.service.assetchild.geo.IDaAssetGeoService;
 import tech.qiantong.qdata.module.da.service.assetchild.gis.IDaAssetGisService;
 import tech.qiantong.qdata.module.da.service.assetchild.projectRel.IDaAssetProjectRelService;
+import tech.qiantong.qdata.module.da.service.datasource.IDaDatasourceProjectRelService;
 import tech.qiantong.qdata.module.da.service.assetchild.theme.IDaAssetThemeRelService;
 import tech.qiantong.qdata.module.da.service.assetchild.video.IDaAssetVideoService;
 import tech.qiantong.qdata.module.da.service.datasource.IDaDatasourceService;
 import tech.qiantong.qdata.module.da.service.discovery.IDaDiscoveryTableService;
 import tech.qiantong.qdata.module.da.service.discovery.IDaDiscoveryTaskService;
+import tech.qiantong.qdata.module.da.service.sensitive.SensitiveMaskService;
 import tech.qiantong.qdata.module.dg.dal.dataobject.desensitizeList.DgDesensitizeAssetcolumnDO;
 import tech.qiantong.qdata.module.dg.dal.dataobject.desensitizeRules.DgDesensitizeIntervalDO;
 import tech.qiantong.qdata.module.dg.dal.dataobject.desensitizeRules.DgDesensitizeRuleDO;
@@ -211,6 +216,8 @@ public class DaAssetServiceImpl extends ServiceImpl<DaAssetMapper, DaAssetDO> im
     @Resource
     private IDaAssetProjectRelService iDaAssetProjectRelService;
     @Resource
+    private IDaDatasourceProjectRelService iDaDatasourceProjectRelService;
+    @Resource
     private IDaAssetGeoService iDaAssetGeoService;
     @Resource
     private IDaAssetGisService iDaAssetGisService;
@@ -240,6 +247,9 @@ public class DaAssetServiceImpl extends ServiceImpl<DaAssetMapper, DaAssetDO> im
     private McColumnApiService mcColumnApiService;
 
     // Import desensitization list association relationship
+    @Resource
+    private SensitiveMaskService sensitiveMaskService;
+
     @Resource
     private IDgDesensitizeAssetcolumnService dgDesensitizeAssetcolumnService;
     // Import desensitization rules
@@ -707,6 +717,12 @@ public class DaAssetServiceImpl extends ServiceImpl<DaAssetMapper, DaAssetDO> im
             daDiscoveryTableSaveReqVO.setStatus("1");
             daDiscoveryTableService.updateByTaskIdListAndTableNameStatus(daDiscoveryTableSaveReqVO);
         }
+        // 级联删除资产字段：不做会留下孤儿字段（asset 已删、da_asset_column 还在），
+        // 统计和"字段数"都会虚高。实测历史库里有 152 条这种脏数据。
+        for (Long assetId : idList) {
+            iDaAssetColumnService.remove(Wrappers.lambdaQuery(DaAssetColumnDO.class)
+                    .eq(DaAssetColumnDO::getAssetId, assetId));
+        }
         // Batch delete data assets
         return daAssetMapper.deleteBatchIds(idList);
     }
@@ -739,6 +755,10 @@ public class DaAssetServiceImpl extends ServiceImpl<DaAssetMapper, DaAssetDO> im
         iDaAssetProjectRelService.removeProjectRelByAssetId(id);
         // Delete theme
         daAssetThemeRelService.removeThemeRelByAssetId(id);
+        // 级联删除资产字段：这个单参方法才是 DELETE /da/asset/{id} 的真实路径
+        // （上面的 removeDaAsset(Collection) 没被调用到，所以之前补丁没生效）
+        iDaAssetColumnService.remove(Wrappers.lambdaQuery(DaAssetColumnDO.class)
+                .eq(DaAssetColumnDO::getAssetId, id));
 
         daAssetMapper.deleteAssetById(id);
         // Batch delete data assets
@@ -942,100 +962,7 @@ public class DaAssetServiceImpl extends ServiceImpl<DaAssetMapper, DaAssetDO> im
 
     @Override
     public List<Map<String, Object>> dataMasking(Long assetId, List<Map<String, Object>> data) {
-        // 1) Field metadata (matched by uppercase field name)
-        List<DaAssetColumnDO> cols = daAssetColumnMapper.findByAssetId(assetId);
-        Map<String, DaAssetColumnDO> colMap = cols.stream()
-                .collect(Collectors.toMap(c -> c.getColumnName().toUpperCase(), c -> c, (a, b) -> a));
-
-        // 2) Sensitivity level (online only)
-        Map<Long, DaSensitiveLevelDO> levelMap = daSensitiveLevelMapper.selectList(new QueryWrapper<DaSensitiveLevelDO>().eq("online_flag", 1))
-                .stream()
-                .collect(Collectors.toMap(DaSensitiveLevelDO::getId, x -> x, (a, b) -> a));
-
-        List<Map<String, Object>> out = new ArrayList<>(data.size());
-
-        for (Map<String, Object> row : data) {
-            // Use LinkedHashMap to maintain field order, without modifying the original map
-            Map<String, Object> masked = new HashMap<>(row.size());
-
-            for (Map.Entry<String, Object> e : row.entrySet()) {
-                String key = e.getKey();
-                Object val = e.getValue();
-
-                // Ensure _id is always a string
-                if ("_id".equalsIgnoreCase(key) && val != null && "org.bson.types.ObjectId".equals(val.getClass()
-                        .getName())) {
-                    val = val.toString();
-                    masked.put(key, val);
-                    continue;
-                }
-
-                // -- No matching config or no sensitivity level -> return as-is
-                DaAssetColumnDO meta = colMap.get(key.toUpperCase());
-                if (meta == null || meta.getSensitiveLevelId() == null) {
-                    masked.put(key, val);
-                    continue;
-                }
-
-                DaSensitiveLevelDO lvl = levelMap.get(meta.getSensitiveLevelId());
-                if (lvl == null) {
-                    masked.put(key, val);
-                    continue;
-                }
-
-
-                // Only desensitize strings; return other types as-is
-                if (!(val instanceof CharSequence)) {
-                    masked.put(key, val);
-                    continue;
-                }
-
-                String s = val == null ? null : val.toString();
-                if (s == null || s.isEmpty()) {
-                    masked.put(key, s);
-                    continue;
-                }
-
-                // Start/end positions: start/end is 1-based; null means full coverage
-                int len = s.length();
-                int start = lvl.getStartCharLoc() == null ? 1 : lvl.getStartCharLoc().intValue();
-                int end = lvl.getEndCharLoc() == null ? len : lvl.getEndCharLoc().intValue();
-
-                // Normalize boundaries and ensure start<=end
-                start = Math.max(1, start);
-                end = Math.min(len, end);
-                if (start > end) { // No valid coverage range -> return as-is
-                    masked.put(key, s);
-                    continue;
-                }
-
-                String maskUnit = lvl.getMaskCharacter();
-                if (maskUnit == null || maskUnit.isEmpty()) maskUnit = "*";
-
-                int coverLen = end - start + 1;
-                String midMask = repeat(maskUnit, coverLen); // Support multi-character mask, no displacement
-
-                String res = s.substring(0, start - 1) + midMask + s.substring(end);
-                masked.put(key, res);
-            }
-
-            out.add(masked);
-        }
-
-        return out;
-    }
-
-    /**
-     * Generates a mask string of specified length (maskUnit can be multi-character)
-     */
-    private static String repeat(String maskUnit, int targetLen) {
-        if (targetLen <= 0) return "";
-        if (maskUnit == null || maskUnit.isEmpty()) maskUnit = "*";
-        StringBuilder sb = new StringBuilder(targetLen);
-        while (sb.length() + maskUnit.length() <= targetLen) sb.append(maskUnit);
-        int remain = targetLen - sb.length();
-        if (remain > 0) sb.append(maskUnit, 0, remain);
-        return sb.toString();
+        return sensitiveMaskService.maskByAsset(assetId, data);
     }
 
 
@@ -1836,9 +1763,11 @@ public class DaAssetServiceImpl extends ServiceImpl<DaAssetMapper, DaAssetDO> im
         }
         DbQueryProperty dbProperty = new DbQueryProperty(datasource.getDatasourceType(), datasource.getIp(), datasource.getPort(), datasource.getDatasourceConfig());
         DbDialect dbDialect = DialectFactory.getDialect(DbType.getDbType(dbProperty.getDbType()));
-        String tableName = dbDialect.getTableName(dbProperty,daAsset.getTableName());
+        // 血缘图里节点统一用「裸表名 + datasourceHostPort」标识（与写入侧 LineageRecorder 口径一致），
+        // 这里不要再套 dialect 的 db.table 前缀，否则查询与已有节点匹配不上。
+        String tableName = daAsset.getTableName();
 
-        LineageDTO lineageDTO = lineageDataService.lineage(dbProperty.trainToHostPort(), tableName);
+        LineageDTO lineageDTO = lineageDataService.lineage(dbProperty.trainToHostPort(), dbProperty.getDbName(), tableName);
         // Query the latest status of the current task based on task
         if (lineageDTO.getTasks() != null && lineageDTO.getTasks().size() > 0) {
             List<Long> ipList = lineageDTO.getTasks().stream().map(TaskNode::getTaskId).collect(Collectors.toList());
@@ -2310,5 +2239,227 @@ public class DaAssetServiceImpl extends ServiceImpl<DaAssetMapper, DaAssetDO> im
                 .eq(DaAssetDO::getTableId, tableId)
                 .eq(DaAssetDO::getDelFlag, "0"));
         return count != null && count > 0;
+    }
+
+    @Override
+    public int offlineByMcTableId(Long mcTableId, String reason) {
+        if (mcTableId == null) {
+            return 0;
+        }
+        // 源表已删除：资产下架（草稿态），保留记录可追溯
+        UpdateWrapper<DaAssetDO> wrapper = new UpdateWrapper<>();
+        wrapper.set("status", "0")
+                .set("remark", reason)
+                .eq("table_id", mcTableId)
+                .eq("del_flag", 0)
+                .ne("status", "0");
+        return daAssetMapper.update(null, wrapper);
+    }
+
+    @Override
+    public String publishFromMcTable(DaAssetReqDTO dto) {
+        if (dto == null || dto.getDatasourceId() == null || StringUtils.isBlank(dto.getTableName())) {
+            return "skipped";
+        }
+        // 去重口径：同一数据源 + 同名表就是同一张资产（元数据重采后 id 会变，不能只按 tableId 判断）
+        DaAssetDO existing = baseMapper.selectOne(Wrappers.lambdaQuery(DaAssetDO.class)
+                .eq(DaAssetDO::getDatasourceId, dto.getDatasourceId())
+                .eq(DaAssetDO::getTableName, dto.getTableName())
+                .eq(DaAssetDO::getDelFlag, "0")
+                .last("limit 1"));
+        if (existing != null) {
+            DaAssetDO update = new DaAssetDO();
+            update.setId(existing.getId());
+            if (dto.getTableId() != null) {
+                update.setTableId(dto.getTableId());
+            }
+            if (dto.getFieldCount() != null) {
+                update.setFieldCount(dto.getFieldCount());
+            }
+            if (dto.getDataCount() != null) {
+                update.setDataCount(dto.getDataCount());
+            }
+            if (StringUtils.isNotBlank(dto.getTableComment())) {
+                update.setTableComment(dto.getTableComment());
+            }
+            baseMapper.updateById(update);
+            // 老资产可能只有登记信息、没有字段（历史发布路径没复制字段）：补一次，
+            // 否则资产详情无法做字段分级/样例脱敏/质量编排
+            // 老资产补字段 + 已有资产随元数据变化增量同步（保留人工分级/数据元绑定）
+            syncAssetColumnsFromMetadata(existing.getId(), dto.getTableId() != null ? dto.getTableId() : existing.getTableId());
+            // 元数据发布出来的资产，按数据源绑定的项目补齐项目关系
+            ensureAssetProjectRelations(existing.getId(), dto.getDatasourceId());
+            return "updated";
+        }
+        DaAssetDO asset = new DaAssetDO();
+        asset.setName(StringUtils.isNotBlank(dto.getTableComment()) ? dto.getTableComment() : dto.getTableName());
+        asset.setTableName(dto.getTableName());
+        asset.setTableComment(dto.getTableComment());
+        asset.setDatasourceId(dto.getDatasourceId());
+        asset.setTableId(dto.getTableId());
+        asset.setFieldCount(dto.getFieldCount() == null ? 0L : dto.getFieldCount());
+        asset.setDataCount(dto.getDataCount() == null ? 0L : dto.getDataCount());
+        // type=1 表资产；tableType=1 贴源表；source=3 表级新建；createType=2 与现有"从元数据来的资产"保持一致
+        asset.setType("1");
+        asset.setTableType("1");
+        asset.setSource("3");
+        asset.setCreateType("2");
+        // 发布即上架（审核流程当前未启用）：直接置为已发布，源表删除时会被下架为草稿
+        asset.setStatus("2");
+        asset.setValidFlag(true);
+        asset.setDelFlag(false);
+        baseMapper.insert(asset);
+        // 发布时把元数据字段同步成资产字段：脱敏分级、样例脱敏、质量编排都以资产字段为入口
+        syncAssetColumnsFromMetadata(asset.getId(), dto.getTableId());
+        // 资产按项目隔离：默认继承数据源绑定的所有项目
+        ensureAssetProjectRelations(asset.getId(), dto.getDatasourceId());
+        return "created";
+    }
+
+    /**
+     * 资产按项目隔离：元数据发布出来的资产，继承数据源绑定的项目。
+     * 同一物理表被多个项目共享时，资产会同时出现在这些项目的资产目录里。
+     */
+    private void ensureAssetProjectRelations(Long assetId, Long datasourceId) {
+        if (assetId == null || datasourceId == null) {
+            return;
+        }
+        List<DaDatasourceProjectRelDO> datasourceProjects = iDaDatasourceProjectRelService.list(
+                Wrappers.<DaDatasourceProjectRelDO>lambdaQuery()
+                        .eq(DaDatasourceProjectRelDO::getDatasourceId, datasourceId));
+        if (CollectionUtils.isEmpty(datasourceProjects)) {
+            return;
+        }
+        Set<Long> existingProjectIds = iDaAssetProjectRelService.list(
+                        Wrappers.<DaAssetProjectRelDO>lambdaQuery()
+                                .eq(DaAssetProjectRelDO::getAssetId, assetId))
+                .stream()
+                .map(DaAssetProjectRelDO::getProjectId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        for (DaDatasourceProjectRelDO datasourceProject : datasourceProjects) {
+            if (datasourceProject.getProjectId() == null || existingProjectIds.contains(datasourceProject.getProjectId())) {
+                continue;
+            }
+            DaAssetProjectRelSaveReqVO rel = new DaAssetProjectRelSaveReqVO();
+            rel.setAssetId(assetId);
+            rel.setProjectId(datasourceProject.getProjectId());
+            rel.setProjectCode(datasourceProject.getProjectCode());
+            iDaAssetProjectRelService.createDaAssetProjectRel(rel);
+            existingProjectIds.add(datasourceProject.getProjectId());
+        }
+    }
+
+    /**
+     * 把元数据字段同步成资产字段（新增/更新/退役）。
+     *
+     * <p>资产字段是「发布快照」也是分级/质量/样例的入口，源表结构变了必须跟着变；
+     * 同步时保留资产侧人工维护的 sensitive_level_id 与数据元关系，只更新结构属性。
+     */
+    private void syncAssetColumnsFromMetadata(Long assetId, Long tableId) {
+        if (assetId == null || tableId == null) {
+            return;
+        }
+        List<McColumnRespDTO> mcColumns = mcColumnApiService.listByTableId(tableId);
+        if (CollectionUtils.isEmpty(mcColumns)) {
+            return;
+        }
+        // 同一字段可能因采集版本有多条，按名称去重，后来的版本覆盖前面的
+        Map<String, McColumnRespDTO> mcByName = new LinkedHashMap<>();
+        for (McColumnRespDTO mc : mcColumns) {
+            if (StringUtils.isNotBlank(mc.getColumnName())) {
+                mcByName.put(mc.getColumnName(), mc);
+            }
+        }
+        if (mcByName.isEmpty()) {
+            return;
+        }
+
+        List<DaAssetColumnDO> existingColumns = iDaAssetColumnService.list(Wrappers.<DaAssetColumnDO>lambdaQuery()
+                .eq(DaAssetColumnDO::getAssetId, assetId));
+        Map<String, DaAssetColumnDO> existingByName = new LinkedHashMap<>();
+        Set<Long> duplicateColumnIds = new HashSet<>();
+        for (DaAssetColumnDO column : existingColumns) {
+            if (StringUtils.isNotBlank(column.getColumnName())) {
+                if (existingByName.containsKey(column.getColumnName())) {
+                    duplicateColumnIds.add(column.getId());
+                } else {
+                    existingByName.put(column.getColumnName(), column);
+                }
+            }
+        }
+        // 历史并发发布或重复同步可能留下同名字段：先清理重复行，避免字段/质量规则重复。
+        if (!duplicateColumnIds.isEmpty()) {
+            iDaAssetColumnService.removeByIds(duplicateColumnIds);
+        }
+
+        int synced = 0;
+        for (McColumnRespDTO mc : mcByName.values()) {
+            DaAssetColumnDO existing = existingByName.remove(mc.getColumnName());
+            if (existing == null) {
+                DaAssetColumnDO column = new DaAssetColumnDO(mc);
+                column.setAssetId(assetId);
+                if (mc.getSafetyLevelId() != null) {
+                    column.setSensitiveLevelId(mc.getSafetyLevelId());
+                }
+                column.setValidFlag(true);
+                column.setDelFlag(false);
+                iDaAssetColumnService.save(column);
+                synced++;
+                continue;
+            }
+            DaAssetColumnDO update = new DaAssetColumnDO();
+            update.setId(existing.getId());
+            update.setColumnComment(mc.getColumnComment());
+            update.setColumnType(mc.getColumnType());
+            if (mc.getColumnLength() != null) {
+                update.setColumnLength(Long.valueOf(mc.getColumnLength()));
+            }
+            if (mc.getColumnScale() != null) {
+                update.setColumnScale(Long.valueOf(mc.getColumnScale()));
+            }
+            update.setNullableFlag(mc.getNullableFlag());
+            update.setPkFlag(mc.getPkFlag());
+            update.setDefaultValue(mc.getDefaultValue());
+            // 资产侧已有人工分级时不被元数据覆盖；只在空的时候继承发布前分级
+            if (existing.getSensitiveLevelId() == null && mc.getSafetyLevelId() != null) {
+                update.setSensitiveLevelId(mc.getSafetyLevelId());
+            }
+            iDaAssetColumnService.updateById(update);
+            synced++;
+        }
+
+        // 源表已删除的字段：资产侧同步退役（逻辑删除），保留历史关系可追溯
+        if (!existingByName.isEmpty()) {
+            iDaAssetColumnService.removeByIds(existingByName.values().stream()
+                    .map(DaAssetColumnDO::getId)
+                    .collect(Collectors.toList()));
+        }
+
+        DaAssetDO update = new DaAssetDO();
+        update.setId(assetId);
+        update.setFieldCount((long) synced);
+        baseMapper.updateById(update);
+    }
+
+    @Override
+    public List<Long> findUnavailableSensitiveLevelIds(Collection<Long> levelIds) {
+        if (CollectionUtils.isEmpty(levelIds)) {
+            return Collections.emptyList();
+        }
+        List<Long> ids = levelIds.stream().filter(Objects::nonNull).distinct().collect(Collectors.toList());
+        if (ids.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<DaSensitiveLevelDO> levels = daSensitiveLevelMapper.selectList(new QueryWrapper<DaSensitiveLevelDO>()
+                .in("id", ids)
+                .eq("online_flag", "1"));
+        Set<Long> enabled = levels.stream().map(DaSensitiveLevelDO::getId).collect(Collectors.toSet());
+        return ids.stream().filter(id -> !enabled.contains(id)).collect(Collectors.toList());
+    }
+
+    @Override
+    public List<Map<String, Object>> maskRowsByColumnNames(List<Map<String, Object>> rows) {
+        return sensitiveMaskService.maskByColumnNames(rows);
     }
 }

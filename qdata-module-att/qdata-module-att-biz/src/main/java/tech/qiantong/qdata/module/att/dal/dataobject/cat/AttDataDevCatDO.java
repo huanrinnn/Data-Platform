@@ -29,7 +29,7 @@ import tech.qiantong.qdata.common.core.domain.BaseEntity;
  * @date 2025-03-11
  */
 @Data
-@TableName(value = "ATT_DATA_DEV_CAT")
+@TableName(value = "ATT_TASK_CAT")
 // Used for auto-increment primary keys in Oracle, PostgreSQL, Kingbase, DB2, H2 databases. Can be omitted for MySQL and similar databases.
 // @KeySequence("ATT_DATA_DEV_CAT_seq")
 @Builder

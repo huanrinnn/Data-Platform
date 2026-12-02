@@ -77,6 +77,9 @@ public class DaAssetReqDTO {
 
     @TableField(exist = false)
     /** Model ID */
+    /** 元数据表 id：非空表示这张资产来自「元数据发布」 */
+    private Long tableId;
+
     private Long modelId;
 
 

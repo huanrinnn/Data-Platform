@@ -37,6 +37,7 @@ import org.springframework.data.neo4j.repository.config.EnableNeo4jRepositories;
 @ComponentScan(basePackages = {"tech.qiantong"})
 @ServletComponentScan(basePackages = {"tech.qiantong"})
 @SpringBootApplication(exclude = { DataSourceAutoConfiguration.class })
+@org.springframework.scheduling.annotation.EnableScheduling
 @EnableNeo4jRepositories(basePackages = "tech.qiantong.qdata.neo4j.repository")
 @EntityScan(basePackages = "tech.qiantong.qdata.neo4j.node")   // Node/relationship
 @EnableAspectJAutoProxy(proxyTargetClass = true)

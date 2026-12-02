@@ -102,5 +102,9 @@ public class McTableLogDO extends BaseEntity {
     /** Description */
     private String description;
 
+    /** 项目隔离 */
+    private Long projectId;
+
+    private String projectCode;
 
 }

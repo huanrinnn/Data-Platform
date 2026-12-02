@@ -129,7 +129,11 @@ public class SecurityConfig
                 .authorizeHttpRequests((requests) -> {
                     permitAllUrl.getUrls().forEach(url -> requests.antMatchers(url).permitAll());
                     // For login login registration register verification code captchaImage allows anonymous access
-                    requests.antMatchers("/login","/updater/**","/register","/**", "/captchaImage", "/flyflow/**","/services/**","/jmreport/**", "/rp/**", "/drag/**", "/jimubi/**").permitAll()
+                    // 注意：这里曾有一条 "/**"，等于把所有业务接口放成匿名可访问，
+                    // 而部分控制器的方法级权限注解是注释掉的 —— 未登录也能删任务、改配置。
+                    // 现在只保留真正的匿名入口；其余接口一律要求携带有效 token，
+                    // 需要匿名的接口请用 @Anonymous 注解单独声明（由 PermitAllUrlProperties 收集）。
+                    requests.antMatchers("/login","/updater/**","/register", "/captchaImage", "/flyflow/**","/services/**","/jmreport/**", "/rp/**", "/drag/**", "/jimubi/**").permitAll()
                             // Static resources, accessible anonymously
                             .antMatchers(HttpMethod.GET, "/",
                                     "/*.html",
@@ -154,7 +158,8 @@ public class SecurityConfig
                                     "/websocket/**",
                                     "/payment/**",
                                     "/syncData/**",
-                                    "/sys/**",
+                                    // 原本这里放行了 "/sys/**"，但系统管理接口的实际前缀是 /system/**，
+                                    // /\* 通配放行只会给将来新增的控制器留下匿名入口，故移除。
                                     "/oauth2/**",
                                     // Scheduler whitelist
                                     "/mc/taskExecutor/runExecuteTask/**"

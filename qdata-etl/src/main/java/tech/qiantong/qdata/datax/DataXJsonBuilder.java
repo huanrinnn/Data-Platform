@@ -65,14 +65,34 @@ public final class DataXJsonBuilder {
 
     /**
      * Builds the DataX writer node configuration for the target table, columns, and data source connection.
+     *
+     * 插件选择说明：默认用 rdbmswriter（各库通用），但它**不支持** writeMode 参数
+     * （会直接报"不支持配置参数项 writeMode"）。而 mysqlwriter 支持 writeMode=replace，
+     * 所以只有「按主键更新 + MySQL 系数据源」才切到 mysqlwriter，其它情况保持原样。
      */
     private static Map<String, Object> buildWriter(Map<String, Object> writerNodeJsonMap) {
         Map<String, Object> writerDatasource = parseDatasource(writerNodeJsonMap, "writerDatasource");
+        boolean wantReplace = "3".equals(String.valueOf(writerNodeJsonMap.get("writeModeType")));
+        boolean mysql = isMysqlFamily(writerDatasource);
+        String writerName = (wantReplace && mysql) ? "mysqlwriter" : "rdbmswriter";
+
         Map<String, Object> writer = new HashMap<>();
-        writer.put("name", "rdbmswriter");
-        writer.put("parameter", buildParameter(writerNodeJsonMap, writerNodeJsonMap, writerDatasource,
-                "target_columns", "target_table_name", false));
+        writer.put("name", writerName);
+        Map<String, Object> parameter = buildParameter(writerNodeJsonMap, writerNodeJsonMap, writerDatasource,
+                "target_columns", "target_table_name", false);
+        // rdbmswriter 不认这两个参数，传了会让任务直接失败，必须摘掉
+        if (!"mysqlwriter".equals(writerName)) {
+            parameter.remove("writeMode");
+            parameter.remove("selectedColumns");
+        }
+        writer.put("parameter", parameter);
         return writer;
+    }
+
+    /** 是否 MySQL 系数据源（mysqlwriter 支持 replace 语义） */
+    private static boolean isMysqlFamily(Map<String, Object> datasource) {
+        String type = datasource == null ? "" : String.valueOf(datasource.get("datasourceType")).toLowerCase();
+        return type.contains("mysql") || type.contains("mariadb");
     }
 
     /**
@@ -94,6 +114,9 @@ public final class DataXJsonBuilder {
         Object object = nodeJsonMap.get("writeModeType");
         if (object != null) {
             if (object.toString().equals("3")) {
+                // 增量更新：目标表已有相同主键时不能报 Duplicate entry（那会把整行判成脏数据丢掉），
+                // 用 mysqlwriter 支持的 writeMode=replace（存在则覆盖）。
+                parameter.put("writeMode", "replace");
                 parameter.put("selectedColumns", nodeJsonMap.get("selectedColumns"));
             } else if (object.toString().equals("1")) {
                 // Full sync uses truncate + implicit insert.

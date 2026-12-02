@@ -1,0 +1,28 @@
+  2026-10-31 14:25:38Task execution started
+  2026-10-31 14:25:38Quality task - query triggered quality task info: DppQualityTaskRespVO(id=14, taskName=ODS-客户_ods_app_customers_20260814172304, catCode=-1, contact=超级管理员, contactId=0, contactNumber=15888888888, status=1, description=, priority=medium, workerGroup=default, retryTimes=0, retryInterval=0, delayTime=0, validFlag=true, delFlag=false, strategy=PARALLEL, cycle=0 0 0 1 1 ? 2099, createBy=吴同, creatorId=2, createTime=Fri Aug 14 17:23:48 CST 2026, updateBy=吴同, updaterId=null, updateTime=Sat Oct 31 14:07:07 CST 2026, assetFlag=1, assetId=34, dppQualityTaskObjSaveReqVO=null, dppQualityTaskEvaluateRespVOS=null, taskObjNum=null, taskEvaluateNum=null, lastExecuteTime=null)
+  2026-10-31 14:25:38Quality task - generated batch number: 20261031142538
+  2026-10-31 14:25:38Quality task - created task log, first create log then execute: 788
+  2026-10-31 14:25:38Quality task - start querying datasource list
+  2026-10-31 14:25:38Quality task - datasource list count: 2
+  2026-10-31 14:25:38Quality task - grouping by datasource
+  2026-10-31 14:25:38Quality task - grouping completed, total: 1 group(s)
+  2026-10-31 14:25:38Quality task - getting datasource connection info
+  2026-10-31 14:25:38Quality task - datasource info obtained, preparing database connection. Datasource name: platform_ods_3306, datasource ID: 13
+  2026-10-31 14:25:38Quality task - datasource connection succeeded.
+  2026-10-31 14:25:38Quality task - fetching quality rules for this datasource.
+  2026-10-31 14:25:38Quality task - processing each quality rule for this datasource.
+  2026-10-31 14:25:38Quality task - rule prepared, getting column info.
+  2026-10-31 14:25:38Quality task - column info set, preparing to execute rule.
+  2026-10-31 14:25:38Quality task - executing rule task.
+  2026-10-31 14:25:38Quality task - executing rule, rule ID: 226, rule type: NOT_NULL_VALIDATION
+  2026-10-31 14:25:38Quality task - getting SQL generator and generating SQL script.
+  2026-10-31 14:25:38Quality task - SQL generated, CheckSQL: SELECT COUNT(*) AS totalCount, COUNT(CASE WHEN (customer_id IS NULL) THEN 1 END) AS errorCount FROM ods_app_customers, ErrorSQL: SELECT * FROM ods_app_customers WHERE (customer_id IS NULL)
+  2026-10-31 14:25:38Quality task - executing validation SQL.
+  2026-10-31 14:25:38Quality task - validation SQL executed, error count: 0, total count: 8
+  2026-10-31 14:25:38Quality task - querying error details.
+  2026-10-31 14:25:38Quality task - error detail query completed, total: 0 records.
+  2026-10-31 14:25:38Quality task - writing error data to MongoDB.
+  2026-10-31 14:25:38Quality task - MongoDB write completed.
+  2026-10-31 14:25:38Quality task - rule execution completed, building result object.
+  2026-10-31 14:25:38Quality task - rule task completed.
+  2026-10-31 14:25:38Task ended

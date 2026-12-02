@@ -17,6 +17,7 @@ import tech.qiantong.qdata.common.utils.poi.ExcelUtil;
 import tech.qiantong.qdata.module.mc.controller.admin.metadata.vo.McColumnPageReqVO;
 import tech.qiantong.qdata.module.mc.controller.admin.metadata.vo.McColumnRespVO;
 import tech.qiantong.qdata.module.mc.controller.admin.metadata.vo.McColumnSaveReqVO;
+import tech.qiantong.qdata.module.mc.controller.admin.metadata.vo.McColumnSensitiveLevelReqVO;
 import tech.qiantong.qdata.module.mc.controller.admin.metadata.vo.ToggleStatusVO;
 import tech.qiantong.qdata.module.mc.convert.metadata.McColumnConvert;
 import tech.qiantong.qdata.module.mc.dal.dataobject.metadata.McColumnDO;
@@ -115,6 +116,13 @@ public class McColumnController extends BaseController {
     @PostMapping("toggle")
     public CommonResult<Integer> toggle(@Valid @RequestBody ToggleStatusVO param) {
         return CommonResult.toAjax(mcColumnService.toggle(param.getId(), param.getStatus()));
+    }
+
+    @Operation(summary = "修改字段敏感等级（发布前分级）")
+    @Log(title = "log.op.title.mc.column", businessType = BusinessType.UPDATE)
+    @PutMapping("/sensitiveLevel")
+    public CommonResult<Integer> updateSensitiveLevel(@Valid @RequestBody McColumnSensitiveLevelReqVO reqVO) {
+        return CommonResult.toAjax(mcColumnService.updateSensitiveLevel(reqVO.getId(), reqVO.getSafetyLevelId()));
     }
 
 

@@ -83,4 +83,9 @@ public class McColumnRespDTO {
      * Whether it is nullable; 0: no, 1: yes
      */
     private String nullableFlag;
+
+    /**
+     * 敏感等级 id（发布成资产时带到 da_asset_column.sensitive_level_id）
+     */
+    private Long safetyLevelId;
 }

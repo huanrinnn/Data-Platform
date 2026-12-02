@@ -43,6 +43,7 @@ import tech.qiantong.qdata.common.exception.enums.GlobalErrorCodeConstants;
 import tech.qiantong.qdata.module.da.controller.admin.assetColumn.vo.DaAssetColumnPageReqVO;
 import tech.qiantong.qdata.module.da.controller.admin.assetColumn.vo.DaAssetColumnRespVO;
 import tech.qiantong.qdata.module.da.controller.admin.assetColumn.vo.DaAssetColumnSaveReqVO;
+import tech.qiantong.qdata.module.da.controller.admin.assetColumn.vo.DaAssetColumnSensitiveLevelReqVO;
 import tech.qiantong.qdata.module.da.convert.assetColumn.DaAssetColumnConvert;
 import tech.qiantong.qdata.module.da.dal.dataobject.assetColumn.DaAssetColumnDO;
 import tech.qiantong.qdata.module.da.service.assetColumn.IDaAssetColumnService;
@@ -128,6 +129,14 @@ public class DaAssetColumnController extends BaseController {
         daAssetColumn.setUpdateBy(getNickName());
         daAssetColumn.setUpdateTime(DateUtil.date());
         return CommonResult.toAjax(daAssetColumnService.updateDaAssetColumn(daAssetColumn));
+    }
+
+    @Operation(summary = "修改字段敏感等级（只看等级，不动数据元关系）")
+    @PreAuthorize("@ss.hasPermi('da:assetColumn:edit')")
+    @Log(title = "log.op.title.da.asset.column", businessType = BusinessType.UPDATE)
+    @PutMapping("/sensitiveLevel")
+    public CommonResult<Integer> updateSensitiveLevel(@Valid @RequestBody DaAssetColumnSensitiveLevelReqVO reqVO) {
+        return CommonResult.toAjax(daAssetColumnService.updateSensitiveLevel(reqVO.getId(), reqVO.getSensitiveLevelId()));
     }
 
     @Operation(summary = "删除数据资产字段")

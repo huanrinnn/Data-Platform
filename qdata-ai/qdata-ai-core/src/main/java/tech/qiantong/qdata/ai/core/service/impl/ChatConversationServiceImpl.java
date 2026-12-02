@@ -30,6 +30,7 @@ import tech.qiantong.qdata.ai.core.prompt.params.FactTable;
 import tech.qiantong.qdata.ai.core.prompt.MatchPromptBuilder;
 import tech.qiantong.qdata.ai.core.service.IChatConversationService;
 import tech.qiantong.qdata.ai.core.service.IChatModelService;
+import tech.qiantong.qdata.ai.core.utils.AiUtils;
 import tech.qiantong.qdata.ai.core.vo.AiChatConversationSaveRespVO;
 import tech.qiantong.qdata.common.database.core.DbColumn;
 import tech.qiantong.qdata.common.utils.StringUtils;
@@ -101,9 +102,8 @@ public class ChatConversationServiceImpl implements IChatConversationService {
         if (!dimensionTablesData.isEmpty()) {
             String prompt = matchPromptBuilder.buildPrompt(factTable, dimensions);
             String result = chatModel.call(prompt);
-            JSONObject resultObject = JSONObject.parseObject(result);
-
-            if (resultObject.getBoolean("success")) {
+            JSONObject resultObject = AiUtils.extractJsonObject(result);
+            if (resultObject != null && resultObject.getBoolean("success")) {
                 JSONArray associations = resultObject.getJSONArray("associations");
                 if (associations.size() != dimensionTablesData.size()) {
                     success = false;

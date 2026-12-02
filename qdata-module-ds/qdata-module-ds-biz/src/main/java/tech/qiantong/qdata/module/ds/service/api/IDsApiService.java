@@ -108,6 +108,11 @@ public interface IDsApiService extends IService<DsApiDO> {
 
     Object serviceTesting(DsApiDO dataApi);
 
+    /**
+     * 普通用户试用已发布 API：SQL 从库里的 configJson 读取，客户端只能传参数。
+     */
+    Object trialApi(Long id, Map<String, Object> params);
+
 
     AjaxResult saveDataApi(DsApiDO dataApi);
 

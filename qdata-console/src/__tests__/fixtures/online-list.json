@@ -1,0 +1,127 @@
+{
+  "total": 12,
+  "rows": [
+    {
+      "tokenId": "c5f4f7dd-2b8b-434b-8666-65a24fe171d1",
+      "deptName": "项目研发部",
+      "userName": "qData",
+      "ipaddr": "127.0.0.1",
+      "loginLocation": "Intranet IP",
+      "browser": "Unknown",
+      "os": "Unknown",
+      "loginTime": 1793327383868
+    },
+    {
+      "tokenId": "b28908d4-dae7-4faa-91b1-9c8d03e29454",
+      "deptName": null,
+      "userName": "admin",
+      "ipaddr": "127.0.0.1",
+      "loginLocation": "Intranet IP",
+      "browser": "Unknown",
+      "os": "Unknown",
+      "loginTime": 1793327693580
+    },
+    {
+      "tokenId": "bbbab2e2-8003-4d72-9544-210bc7cb9007",
+      "deptName": null,
+      "userName": "admin",
+      "ipaddr": "127.0.0.1",
+      "loginLocation": "Intranet IP",
+      "browser": "Unknown",
+      "os": "Unknown",
+      "loginTime": 1793327835168
+    },
+    {
+      "tokenId": "d605d307-bc1f-4330-b5be-27a7b24a413f",
+      "deptName": null,
+      "userName": "admin",
+      "ipaddr": "127.0.0.1",
+      "loginLocation": "Intranet IP",
+      "browser": "Unknown",
+      "os": "Unknown",
+      "loginTime": 1793328245077
+    },
+    {
+      "tokenId": "26362f8c-a0d4-4dd9-bbad-dd9d048e559c",
+      "deptName": null,
+      "userName": "admin",
+      "ipaddr": "127.0.0.1",
+      "loginLocation": "Intranet IP",
+      "browser": "Unknown",
+      "os": "Unknown",
+      "loginTime": 1793327459965
+    },
+    {
+      "tokenId": "e58c9121-27ca-4d3c-b323-fdae8086f03c",
+      "deptName": null,
+      "userName": "admin",
+      "ipaddr": "127.0.0.1",
+      "loginLocation": "Intranet IP",
+      "browser": "Unknown",
+      "os": "Unknown",
+      "loginTime": 1793327444178
+    },
+    {
+      "tokenId": "7c0ad14b-51c3-411c-8cd5-1881562f8f11",
+      "deptName": null,
+      "userName": "admin",
+      "ipaddr": "127.0.0.1",
+      "loginLocation": "Intranet IP",
+      "browser": "Unknown",
+      "os": "Unknown",
+      "loginTime": 1793327825612
+    },
+    {
+      "tokenId": "f3aee376-1194-4753-8ae5-9d74250e1eec",
+      "deptName": null,
+      "userName": "admin",
+      "ipaddr": "127.0.0.1",
+      "loginLocation": "Intranet IP",
+      "browser": "Unknown",
+      "os": "Unknown",
+      "loginTime": 1793327958527
+    },
+    {
+      "tokenId": "6c049282-45cb-4826-ac9a-5459e2c00be7",
+      "deptName": null,
+      "userName": "admin",
+      "ipaddr": "127.0.0.1",
+      "loginLocation": "Intranet IP",
+      "browser": "Chrome 15",
+      "os": "Windows 10",
+      "loginTime": 1793328074230
+    },
+    {
+      "tokenId": "4d3120e2-2541-45a5-9ff1-ae142ace7631",
+      "deptName": "项目研发部",
+      "userName": "qData",
+      "ipaddr": "127.0.0.1",
+      "loginLocation": "Intranet IP",
+      "browser": "Unknown",
+      "os": "Unknown",
+      "loginTime": 1793327417279
+    },
+    {
+      "tokenId": "1be58956-163c-49be-a7cf-4e56607091fe",
+      "deptName": null,
+      "userName": "admin",
+      "ipaddr": "127.0.0.1",
+      "loginLocation": "Intranet IP",
+      "browser": "Unknown",
+      "os": "Unknown",
+      "loginTime": 1793327794994
+    },
+    {
+      "tokenId": "293cd6c4-5659-4567-a0f7-90005e0b700a",
+      "deptName": null,
+      "userName": "admin",
+      "ipaddr": "127.0.0.1",
+      "loginLocation": "Intranet IP",
+      "browser": "Unknown",
+      "os": "Unknown",
+      "loginTime": 1793327590416
+    }
+  ],
+  "code": 200,
+  "msg": "查询成功"
+}

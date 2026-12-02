@@ -147,13 +147,13 @@ public class MySqlDialect extends AbstractDbDialect {
         {
             StringBuilder sql = new StringBuilder();
             // Generate CREATE TABLE statement
-            sql.append("CREATE TABLE ").append(tableName).append(" (\n");
+            sql.append("CREATE TABLE ").append(quoteIdentifier(tableName)).append(" (\n");
 
             for (DbColumn column : dbColumnList) {
                 String columnType = column.getDataType();
                 String colName = column.getColName();
 
-                sql.append("  ").append(this.escapeReservedKeyword(colName)).append(" ");
+                sql.append("  ").append(quoteIdentifier(colName)).append(" ");
 
                 // Convert data types to types supported by MySQL
                 switch (columnType) {
@@ -266,7 +266,7 @@ public class MySqlDialect extends AbstractDbDialect {
             if (!primaryKeys.isEmpty()) {
                 sql.append(", PRIMARY KEY (");
                 for (String pk : primaryKeys) {
-                    sql.append(pk).append(", ");
+                    sql.append(quoteIdentifier(pk)).append(", ");
                 }
                 sql.setLength(sql.length() - 2); // Remove final comma and space
                 sql.append(")");
@@ -296,6 +296,30 @@ public class MySqlDialect extends AbstractDbDialect {
             }
         }
         return colName;
+    }
+
+    /**
+     * MySQL 标识符统一加反引号，避免表名/列名是 order、group、user 等保留字时建表失败。
+     * 支持 db.table 形式，逐段加引号。
+     */
+    public static String quoteIdentifier(String identifier) {
+        if (StringUtils.isBlank(identifier)) {
+            return identifier;
+        }
+        String[] parts = identifier.split("\\.");
+        StringBuilder quoted = new StringBuilder();
+        for (int i = 0; i < parts.length; i++) {
+            String part = parts[i];
+            if (i > 0) {
+                quoted.append(".");
+            }
+            if (part.startsWith("`") && part.endsWith("`") && part.length() > 1) {
+                quoted.append(part);
+            } else {
+                quoted.append("`").append(part.replace("`", "``")).append("`");
+            }
+        }
+        return quoted.toString();
     }
 
     @Override

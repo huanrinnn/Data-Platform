@@ -33,10 +33,12 @@ import java.util.Locale;
 
 public enum TaskCatEnum {
 
-    ATT_TASK_CAT("1", "离线数据集成任务"),
-    CAT("2", "实时任务"),
-    ATT_DATA_DEV_CAT("3", "数据开发任务"),
-    ATT_JOB_CAT("4", "作业任务");
+    ATT_TASK_CAT("1", "离线数据集成任务", "ATT_TASK_CAT"),
+    CAT("2", "实时任务", "CAT"),
+    // 集成任务与开发任务共用同一张类目表（att_data_dev_cat 的存量数据已并入 att_task_cat）：
+    // 两类任务的 cat_code 是同一套编码，拆成两张表会出现"同一编码在两张表都能查到"的混乱。
+    ATT_DATA_DEV_CAT("3", "数据开发任务", "ATT_TASK_CAT"),
+    ATT_JOB_CAT("4", "作业任务", "ATT_JOB_CAT");
 
     @Getter
     private String type;
@@ -44,9 +46,19 @@ public enum TaskCatEnum {
     @Getter
     private String name;
 
-    TaskCatEnum(String type, String name) {
+    /** 该类任务对应的类目表名（拼 SQL 时用 toString()，见 DppEtlTaskMapper 的 leftJoin） */
+    @Getter
+    private String tableName;
+
+    TaskCatEnum(String type, String name, String tableName) {
         this.type = type;
         this.name = name;
+        this.tableName = tableName;
+    }
+
+    @Override
+    public String toString() {
+        return tableName;
     }
 
     public static TaskCatEnum findEnumByType(String type) {

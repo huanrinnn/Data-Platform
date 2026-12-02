@@ -60,6 +60,18 @@ public class AttCleanRuleDO extends BaseEntity {
     /** Rule Description */
     private String description;
 
+    /** 作用域：field=字段级 row=行级（数据加工页按此分组） */
+    private String scope;
+
+    /** 适用字段类型，逗号分隔，空=全部 */
+    private String dataTypes;
+
+    /** 参数定义 JSON，驱动前端动态表单 */
+    private String paramSchema;
+
+    /** SQL 模板，占位符 {{column}} / {{参数key}} */
+    private String sqlTemplate;
+
     /** Valid Flag */
     private Boolean validFlag;
 

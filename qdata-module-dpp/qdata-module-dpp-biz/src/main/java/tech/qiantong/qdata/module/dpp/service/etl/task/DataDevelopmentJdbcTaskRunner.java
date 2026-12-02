@@ -34,6 +34,8 @@ import tech.qiantong.qdata.common.database.utils.AesEncryptUtil;
 import tech.qiantong.qdata.common.enums.*;
 import tech.qiantong.qdata.common.exception.ServiceException;
 import tech.qiantong.qdata.common.utils.JSONUtils;
+import tech.qiantong.qdata.neo4j.service.LineageRecorder;
+import tech.qiantong.qdata.neo4j.service.SqlLineageExtractor;
 import tech.qiantong.qdata.common.utils.MessageUtils;
 import tech.qiantong.qdata.common.utils.StringUtils;
 import tech.qiantong.qdata.common.utils.uuid.IdUtils;
@@ -44,6 +46,7 @@ import tech.qiantong.qdata.module.dpp.dal.dataobject.etl.DppEtlTaskDO;
 import tech.qiantong.qdata.module.dpp.dal.dataobject.etl.DppEtlTaskInstanceDO;
 import tech.qiantong.qdata.module.dpp.service.etl.*;
 import tech.qiantong.qdata.module.dpp.utils.log.LogUtils;
+import tech.qiantong.qdata.module.dpp.utils.log.SecretMasker;
 import tech.qiantong.qdata.redis.service.IRedisService;
 
 import javax.annotation.Resource;
@@ -70,6 +73,9 @@ import static tech.qiantong.qdata.common.core.domain.AjaxResult.success;
 @Service
 public class DataDevelopmentJdbcTaskRunner {
 
+    /** 运行锁 TTL（秒）：12 小时，覆盖长任务同时避免异常退出后永久持锁 */
+    private static final long DATA_DEVELOPMENT_LOCK_SECONDS = 12 * 60 * 60L;
+
     @Resource
     private IDppEtlTaskInstanceService dppEtlTaskInstanceService;
     @Resource
@@ -80,6 +86,15 @@ public class DataDevelopmentJdbcTaskRunner {
     private IDppEtlNodeInstanceService dppEtlNodeInstanceService;
     @Resource
     private IDppEtlNodeInstanceLogService dppEtlNodeInstanceLogService;
+    @Resource
+    private ProcessTaskExecutionGuard processTaskExecutionGuard;
+    /** 执行期"正在跑"标记：收尾遗留实例时用来区分"进程还活着"与"真的残留" */
+    @Resource
+    private TaskRunMarker taskRunMarker;
+
+    /** 血缘登记：节点执行成功后把「读表 → 加工任务 → 写表」写进 Neo4j */
+    @Resource
+    private LineageRecorder lineageRecorder;
 
     /**
      * Executes the JDBC nodes in a data development task.
@@ -88,19 +103,63 @@ public class DataDevelopmentJdbcTaskRunner {
      * @param instance Current task instance
      * @param taskLog Task execution log buffer
      */
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void run(DppEtlTaskDO task, DppEtlTaskInstanceDO instance, StringBuilder taskLog) {
         // Allow only one execution instance of a task at a time to prevent duplicate clicks or scheduler re-entry.
         Date startTime = new Date();
         String redisKey = buildDataDevelopmentRunLockKey(task.getId());
-        redisService.delete(redisKey);
-        // Failure to acquire the lock means another instance of the same task is already running.
-        if (!acquireDataDevelopmentRunLock(redisKey)) {
-            throw new RuntimeException(MessageUtils.messageWithFallback(
+        // 抢锁必须原子（Redis SET NX）：原来的写法是"先 delete 再 get/set"，
+        // 等于每次运行都把别人手里的锁清掉，重复点击/调度重入会真的并行执行 DELETE+INSERT。
+        String lockToken = IdUtils.fastSimpleUUID();
+        if (!redisService.setIfAbsent(redisKey, lockToken, DATA_DEVELOPMENT_LOCK_SECONDS)) {
+            // 被拒绝也要把实例收尾成「失败」并写清原因，否则实例会永远停在"运行中"
+            String message = MessageUtils.messageWithFallback(
                     "dpp.error.data.development.task.running",
-                    "A previous execution of this data development task is still running. Please try again later."));
+                    "A previous execution of this data development task is still running. Please try again later.");
+            LogUtils.appendLocalLogLine(taskLog, "任务未执行：" + message);
+            try {
+                instance.setStatus(String.valueOf(WorkflowExecutionStatus.FAILURE.getCode()));
+                instance.setEndTime(new Date());
+                instance.setRemark(message);
+                dppEtlTaskInstanceService.updateById(instance);
+            } catch (Exception e) {
+                log.warn("回写被拒绝执行的实例状态失败：instanceId={}, error={}", instance.getId(), e.getMessage());
+            }
+            safeDataDevelopmentLog(null, instance.getId(), task, taskLog.toString());
+            // 这里**不能抛异常**：run() 是 @Transactional(REQUIRES_NEW)，抛出去会把上面"标记失败"的
+            // 更新一起回滚，实例就会永远停在运行中。写清备注后正常返回即可。
+            return;
         }
+        taskRunMarker.mark(task.getId(), instance.getId());
+        try {
+            doRun(task, instance, taskLog, startTime);
+        } catch (Exception e) {
+            // 节点查询、参数解析、"没有可执行节点"等异常发生在节点循环之外：
+            // 只往外抛的话实例会永远停在运行中（run() 是 REQUIRES_NEW，抛出还会回滚状态更新）。
+            // 这里统一收尾成失败，并把失败原因写进备注与日志。
+            LogUtils.appendLocalLogLine(taskLog, "任务执行失败：" + e.getMessage());
+            try {
+                markDataDevelopmentFail(instance, e);
+            } catch (Exception ex) {
+                log.warn("回写任务失败状态失败：instanceId={}, error={}", instance.getId(), ex.getMessage());
+            }
+            safeDataDevelopmentLog(null, instance.getId(), task, taskLog.toString());
+        } finally {
+            // 整次执行结束才释放锁。原来在每个节点的 finally 里释放，多节点任务等于第一个节点后就解锁了。
+            releaseDataDevelopmentRunLock(redisKey, lockToken);
+            taskRunMarker.clear(task.getId(), instance.getId());
+        }
+    }
 
+    /**
+     * 任务主体：逐个节点执行 JDBC 脚本。
+     *
+     * @param task      任务
+     * @param instance  任务实例
+     * @param taskLog   日志缓冲
+     * @param startTime 开始时间（用于计算耗时）
+     */
+    private void doRun(DppEtlTaskDO task, DppEtlTaskInstanceDO instance, StringBuilder taskLog, Date startTime) {
         int totalUpdateCount = 0;
         int totalResultCount = 0;
         LogUtils.appendLocalLogLine(taskLog, "***********************************************************************************************");
@@ -125,7 +184,7 @@ public class DataDevelopmentJdbcTaskRunner {
             try {
                 LogUtils.appendLocalLogLine(taskLog, "Start executing node: " + node.getName());
 
-                JdbcExecuteResult result = executeDataDevelopmentNodeSql(node, taskLog);
+                JdbcExecuteResult result = executeDataDevelopmentNodeSql(node, task, taskLog);
                 totalUpdateCount += result.getUpdateCount();
                 totalResultCount += result.getResultCount();
                 LogUtils.appendLocalLogLine(taskLog, String.format("Node execution completed: %s, affected rows=%d, result rows=%d",
@@ -134,15 +193,23 @@ public class DataDevelopmentJdbcTaskRunner {
                 updateNodeInstance(nodeInstanceId, TaskExecutionStatus.SUCCESS);
                 // Mark the task instance as successful
                 markDataDevelopmentSuccess(instance);
+                // 血缘登记：从节点 SQL 里解析读写表（失败不影响任务结果）
+                recordLineage(task, node, taskLog);
                 LogUtils.appendLocalLogLine(taskLog, String.format("Data development task executed successfully: node count=%d, affected rows=%d, result rows=%d",
                         sqlNodes.size(), totalUpdateCount, totalResultCount));
             } catch (Exception e) {
+                // 先把节点实例标记为失败：成功路径会更新节点状态，异常路径只标任务实例，
+                // 否则会出现"任务已失败、节点仍运行中"的状态不一致（前端节点列表一直转圈）
+                updateNodeInstance(nodeInstanceId, TaskExecutionStatus.FAILURE);
                 // Record business and JDBC exceptions in the instance status and log so the failure reason is visible in the UI.
                 markDataDevelopmentFail(instance, e);
                 LogUtils.appendLocalLogLine(taskLog, "Data development task execution failed: " + JSONUtils.formatJson(JSONUtils.toJson(e.getMessage())));
+                // 一个节点失败就停止后续节点：继续跑会在实例已经标成失败后又被后面的成功覆盖，
+                // 而且加工类任务（单节点）失败后本来就不应该再动数据。
+                LogUtils.appendLocalLogLine(taskLog, "任务已失败，跳过剩余 " + (sqlNodes.size() - sqlNodes.indexOf(node) - 1) + " 个节点");
+                return;
             } finally {
-                // Always release the lock and write the complete execution log once at the end of the method.
-                redisService.delete(redisKey);
+                // 写完整日志；锁由 run() 在整次执行结束后统一释放
                 // Set the end time during final cleanup if the failure path has not already set it.
                 if (instance.getEndTime() == null) {
                     instance.setEndTime(new Date());
@@ -234,20 +301,21 @@ public class DataDevelopmentJdbcTaskRunner {
     }
 
     /**
-     * Acquires the run lock.
+     * 释放运行锁：只有持有者（锁值等于本次执行的 token）才删，避免把后续运行的锁误删。
      *
-     * @param redisKey Redis lock key
-     * @return true when acquired; false when another task instance is already running
+     * @param redisKey  Redis 锁键
+     * @param lockToken 本次执行持有的 token
      */
-    private boolean acquireDataDevelopmentRunLock(String redisKey) {
-        String status = redisService.get(redisKey);
-        // A Redis status of 1 means the task is still running, so reject this start attempt.
-        if (StringUtils.isNotEmpty(status) && "1".equals(status)) {
-            return false;
+    private void releaseDataDevelopmentRunLock(String redisKey, String lockToken) {
+        try {
+            String holder = redisService.get(redisKey);
+            if (StringUtils.equals(holder, lockToken)) {
+                redisService.delete(redisKey);
+            }
+        } catch (Exception e) {
+            // 释放失败不影响任务结果：锁还有 12 小时 TTL 兜底
+            log.warn("释放数据开发任务运行锁失败：key={}, error={}", redisKey, e.getMessage());
         }
-        // Expire the lock after 12 hours to avoid a permanent lock after an abnormal exit.
-        redisService.set(redisKey, "1", 60 * 60 * 12);
-        return true;
     }
 
     /**
@@ -313,14 +381,75 @@ public class DataDevelopmentJdbcTaskRunner {
     }
 
     /**
+     * 把「节点 SQL 里的读表 → 加工任务 → 写表」登记到 Neo4j。
+     *
+     * <p>数据开发是自由 SQL，只能做轻量识别（INSERT INTO / CREATE TABLE AS / UPDATE /
+     * DELETE FROM / FROM / JOIN）。识别不出读写表就跳过，不影响任务结果。
+     */
+    private void recordLineage(DppEtlTaskDO task, DppEtlNodeRespVO node, StringBuilder taskLog) {
+        try {
+            JSONObject params = JSONObject.parseObject(node.getParameters());
+            if (params == null) {
+                return;
+            }
+            String sql = getNodeSql(node, params);
+            if (sql == null || sql.trim().isEmpty()) {
+                return;
+            }
+            List<String> writerTables = SqlLineageExtractor.extractWriters(sql);
+            if (writerTables.isEmpty()) {
+                // 只读 SQL 不产生血缘
+                return;
+            }
+            List<String> readerTables = SqlLineageExtractor.extractReaders(sql);
+
+            JSONObject datasource = params.getJSONObject("datasources");
+            if (datasource == null) {
+                return;
+            }
+            String hostPort = datasource.getString("ip") + ":" + datasource.getLong("port");
+            String dbName = null;
+            try {
+                JSONObject config = JSONObject.parseObject(datasource.getString("datasourceConfig"));
+                if (config != null) {
+                    dbName = config.getString("dbname");
+                }
+            } catch (Exception ignored) {
+                dbName = null;
+            }
+
+            List<LineageRecorder.TableRef> readers = new ArrayList<>();
+            for (String table : readerTables) {
+                readers.add(buildTableRef(table, hostPort, datasource.getString("datasourceType"), dbName));
+            }
+            List<LineageRecorder.TableRef> writers = new ArrayList<>();
+            for (String table : writerTables) {
+                writers.add(buildTableRef(table, hostPort, datasource.getString("datasourceType"), dbName));
+            }
+            lineageRecorder.record(task.getId(), task.getName(), task.getCode(), task.getType(),
+                    readers, writers, "SUCCESS");
+            LogUtils.appendLocalLogLine(taskLog,
+                    "Lineage recorded: readers=" + readers.size() + ", writers=" + writers.size());
+        } catch (Exception e) {
+            log.warn("Lineage record skipped: taskId={}, reason={}", task.getId(), e.getMessage());
+        }
+    }
+
+    private LineageRecorder.TableRef buildTableRef(String table, String hostPort, String datasourceType, String dbName) {
+        return LineageRecorder.TableRef.of(table, hostPort, null, datasourceType, dbName);
+    }
+
+    /**
      * Executes a single data development JDBC node.
      *
      * @param node    Node configuration
+     * @param task    Task details (used to read the visual process config from draft_json)
      * @param taskLog Task log
      * @return JDBC execution result
      * @throws Exception Thrown on failure so the caller can update the task instance status
      */
-    private JdbcExecuteResult executeDataDevelopmentNodeSql(DppEtlNodeRespVO node, StringBuilder taskLog) throws Exception {
+    private JdbcExecuteResult executeDataDevelopmentNodeSql(DppEtlNodeRespVO node, DppEtlTaskDO task,
+                                                            StringBuilder taskLog) throws Exception {
         // Node parameters are JSON saved by the frontend component and include the SQL, SQL type, and data source configuration.
         JSONObject params = JSONObject.parseObject(node.getParameters());
         // A null JSON result means the node has no valid execution parameters, so a database connection cannot be created.
@@ -338,7 +467,18 @@ public class DataDevelopmentJdbcTaskRunner {
         // Convert the node data source JSON to the shared DbQueryProperty and reuse the existing JDBC URL generation logic.
         DbQueryProperty dbQueryProperty = buildNodeDbQueryProperty(params);
 
-        LogUtils.appendLocalLogLine(taskLog, "Initialize sql task parameter " + JSONUtils.formatJson(params.toJSONString()));
+        // 数据加工任务的可视化配置（普通数据开发任务没有 processConfig，下面两步会自动跳过）
+        JSONObject processConfig = processTaskExecutionGuard.readProcessConfig(task);
+        if (processConfig != null) {
+            // 源表与目标表同名会先删数据再读空表（新建表模式更是直接删表），必须在执行前拦住
+            processTaskExecutionGuard.checkSourceTargetDistinct(processConfig);
+            // 规则模板可能被改过：按 cleanSteps 现场重新编译，历史任务不必重新保存
+            // （手写 SQL 模式在 guard 内部会直接跳过，不拿旧配置改用户的手写 SQL）
+            sql = processTaskExecutionGuard.recompileCleanExpressions(processConfig, sql, taskLog);
+        }
+
+        // 节点参数里有数据源连接信息（datasourceConfig 内嵌 JSON 带 password），写日志前必须脱敏
+        LogUtils.appendLocalLogLine(taskLog, "Initialize sql task parameter " + SecretMasker.toMaskedJson(params));
         LogUtils.appendLocalLogLine(taskLog, "Database type: " + dbQueryProperty.getDbType());
         LogUtils.appendLocalLogLine(taskLog, "SQL type: " + sqlType);
         // Log the delimiter only when explicitly configured so complex procedure-script splitting can be verified.
@@ -349,6 +489,12 @@ public class DataDevelopmentJdbcTaskRunner {
         LogUtils.appendLocalLogLine(taskLog, "Prepare to create JDBC connection");
 
         Class.forName(getDriverClassName(dbQueryProperty.getDbType()));
+
+        // 加工任务写入已有表时，脚本前半段是 DELETE：列对不上、类型不匹配这类问题必须在执行前拦住，
+        // 否则要跑到 INSERT 才发现（虽然事务会回滚，但用户看到的是"跑一次失败一次"）。
+        if (processConfig != null) {
+            precheckProcessTask(processConfig, dbQueryProperty, taskLog);
+        }
 
         Long failRetryInterval = params.getLong("failRetryInterval"); // Failure retry interval in minutes
         Long failRetryTimes = params.getLong("failRetryTimes"); // Number of retries after failure
@@ -408,6 +554,26 @@ public class DataDevelopmentJdbcTaskRunner {
             throw lastException;
         }
         throw new ServiceException("dpp.error.scheduler.execute", "SQL execution failed.");
+    }
+
+    /**
+     * 加工任务写入前预校验。
+     *
+     * <p>单独开一个只读连接读表元数据，不参与主执行的事务；校验不通过会抛业务异常，
+     * 此时主连接还没建立，节点的 DELETE/INSERT 一个都没跑。
+     *
+     * @param processConfig   可视化加工配置
+     * @param dbQueryProperty 节点数据源
+     * @param taskLog         任务日志
+     */
+    private void precheckProcessTask(JSONObject processConfig, DbQueryProperty dbQueryProperty,
+                                     StringBuilder taskLog) throws Exception {
+        try (Connection connection = DriverManager.getConnection(
+                dbQueryProperty.trainToJdbcUrl(),
+                dbQueryProperty.getUsername(),
+                dbQueryProperty.getPassword())) {
+            processTaskExecutionGuard.precheck(processConfig, connection, taskLog);
+        }
     }
 
     /**
@@ -979,8 +1145,43 @@ public class DataDevelopmentJdbcTaskRunner {
         // Preserve the original exception message so the task instance page can display the failure reason.
         instance.setStatus(String.valueOf(WorkflowExecutionStatus.FAILURE.getCode()));
         instance.setEndTime(new Date());
-        instance.setRemark(e.getMessage());
+        instance.setRemark(describeJdbcFailure(e));
         dppEtlTaskInstanceService.updateById(instance);
+    }
+
+    /**
+     * 把 JDBC 的原始报错翻译成可操作的提示。
+     *
+     * <p>典型场景：目标列是 datetime/数字，而源数据里有 'not-a-date' 这类脏值，
+     * MySQL 报 "Incorrect datetime value" / "Data truncation"，用户看不懂也不知道怎么改。
+     * 这里补上"该改哪一列、可以怎么改"，并说明失败时的回滚行为（节点语句在同一事务里，
+     * 失败整体回滚，目标表不会被清空）。
+     */
+    private String describeJdbcFailure(Exception e) {
+        String raw = e == null ? null : e.getMessage();
+        if (raw == null || raw.isEmpty()) {
+            return "任务执行失败（无详细错误信息）";
+        }
+        String lower = raw.toLowerCase();
+        StringBuilder sb = new StringBuilder(raw);
+        if (lower.contains("incorrect datetime value") || lower.contains("data truncation")
+                || lower.contains("incorrect integer value") || lower.contains("incorrect decimal value")) {
+            sb.append("\n【建议】目标列类型比源数据严格（源为文本、目标为 date/datetime/数值）。处理方式：")
+                    .append("① 数据加工「目标表」里点「按源表对齐列类型」，把目标列改成与源表一致；")
+                    .append("或者 ② 给该字段配置清洗配方，把非法值替换为合法值/空值。")
+                    .append("\n【说明】该节点的语句在同一事务里执行，失败已整体回滚，目标表数据不会被清空；修正后重跑即可。");
+        } else if (lower.contains("cannot be null")) {
+            sb.append("\n【建议】目标列是必填（NOT NULL），但源数据里这一列有空值。")
+                    .append("请给该字段配置「空值替换」（数字列给 0、文本列给 '-'），或把目标列改为可空。");
+        } else if (lower.contains("doesn't have a default value")) {
+            sb.append("\n【建议】目标表存在必填列（NOT NULL 且无默认值），但输出字段里没有它。")
+                    .append("请在「字段与加工」里补上该列（可用常量列），或把目标列改为可空。");
+        } else if (lower.contains("doesn't exist")) {
+            sb.append("\n【建议】目标表不存在。可把写入方式改为「新建表」（执行时自动建表），或先手工建表。");
+        } else if (lower.contains("duplicate") || lower.contains("unknown column")) {
+            sb.append("\n【建议】目标表结构与输出字段不一致，请核对列名，或点「自动补齐缺失列」。");
+        }
+        return sb.toString();
     }
 
     /**

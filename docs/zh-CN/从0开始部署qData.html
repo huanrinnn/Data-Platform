@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>qData 从 GitHub 轻量部署</title>
+  <style>
+    :root { --ink:#172631; --muted:#536573; --line:#dce5e8; --accent:#087d75; --accent-deep:#086158; --paper:#fff; --background:#f4f7f7; --code:#15252d; }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body { margin:0; background:var(--background); color:var(--ink); font:16px/1.75 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+    a { color:var(--accent-deep); text-underline-offset:3px; }
+    .topbar { border-bottom:1px solid var(--line); background:var(--paper); }
+    .topbar-inner { max-width:1360px; margin:auto; padding:13px 32px; display:flex; align-items:center; gap:18px; }
+    .brand { color:var(--ink); font-size:18px; font-weight:750; text-decoration:none; }
+    .brand span { color:var(--accent); }
+    .topbar small { color:var(--muted); }
+    .layout { max-width:1360px; margin:auto; padding:34px 32px 96px; display:grid; grid-template-columns:238px minmax(0,820px); gap:52px; }
+    .toc { align-self:start; position:sticky; top:24px; max-height:calc(100vh - 48px); overflow:auto; padding:4px 0; }
+    .toc-title { margin:0 0 12px; color:var(--muted); font-size:12px; font-weight:750; letter-spacing:.08em; }
+    .toc a { display:block; padding:6px 10px; border-left:2px solid transparent; color:var(--muted); font-size:13px; line-height:1.45; text-decoration:none; }
+    .toc a:hover,.toc a:focus-visible { color:var(--accent-deep); border-color:var(--accent); background:#e9f3f1; }
+    .document { min-width:0; background:var(--paper); border:1px solid var(--line); border-radius:8px; padding:42px 54px 64px; box-shadow:0 5px 22px rgba(19,44,51,.035); }
+    h1,h2,h3 { line-height:1.35; letter-spacing:0; }
+    h1 { font-size:32px; margin:0 0 14px; }
+    h1 + p { font-size:17px; color:var(--muted); margin-bottom:28px; }
+    h2 { font-size:23px; border-top:1px solid var(--line); padding-top:32px; margin:40px 0 14px; scroll-margin-top:20px; }
+    h3 { font-size:18px; margin:26px 0 8px; scroll-margin-top:20px; }
+    p { margin:12px 0; }
+    ul,ol { padding-left:1.45em; margin:12px 0 20px; }
+    li { padding-left:3px; margin:5px 0; }
+    li::marker { color:var(--accent); }
+    strong { color:#102b32; }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; margin:16px 0 22px; font-size:14px; }
+    th,td { padding:10px 12px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+    th { background:#edf4f3; color:#23433f; font-weight:700; }
+    :not(pre)>code { padding:2px 5px; border-radius:4px; background:#eaf1f1; color:#075e59; font: .87em/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; overflow-wrap:anywhere; }
+    pre { position:relative; margin:16px 0 22px; padding:19px 20px; overflow:auto; border-radius:6px; background:var(--code); color:#ecf3f2; font:13px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace; tab-size:2; }
+    pre code { font:inherit; white-space:pre; }
+    .copy { position:absolute; right:9px; top:9px; border:1px solid #607681; border-radius:4px; padding:3px 8px; background:#263d47; color:#f6fbfa; cursor:pointer; font:12px/1.5 inherit; }
+    .copy:hover { background:#34545e; }
+    .copy:focus-visible { outline:2px solid #77d8cc; outline-offset:2px; }
+    .footer { margin-top:42px; padding-top:20px; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
+    @media(max-width:900px) { .layout { grid-template-columns:1fr; gap:20px; padding:20px 16px 60px; } .toc { position:static; max-height:none; display:flex; flex-wrap:wrap; gap:4px; } .toc-title { flex-basis:100%; } .toc a { border:1px solid var(--line); border-radius:4px; padding:5px 8px; } .document { padding:30px 24px 48px; } }
+    @media(max-width:520px) { .topbar-inner { padding:10px 16px; } .topbar small { display:none; } .document { padding:25px 18px 42px; } h1 { font-size:27px; } h2 { font-size:21px; } pre { margin-left:-18px; margin-right:-18px; border-radius:0; padding:16px 18px; } }
+    @media print { body { background:#fff; } .topbar,.toc,.copy { display:none; } .layout { display:block; padding:0; } .document { border:0; padding:0; box-shadow:none; } h2,h3,pre { break-inside:avoid; } }
+  </style>
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner"><a class="brand" href="#top"><span>qData</span> / 轻量部署</a><small>环境 → Docker → 数据库 → 前后端</small></div></header>
+  <div class="layout">
+    <nav class="toc" aria-label="本文目录">
+      <div class="toc-title">目录</div>
+      <a href="#environment">1. 本地环境与代码</a>
+      <a href="#docker">2. Docker 基础服务</a>
+      <a href="#database">3. 初始化平台数据库</a>
+      <a href="#application">4. 前后端打包启动</a>
+    </nav>
+    <main class="document" id="top">
+      <h1>qData 从 GitHub 轻量部署</h1>
+      <p>以 Windows 本地开发机为例。<strong>Docker 运行 MySQL、Redis、RabbitMQ、MongoDB；后端打成 jar 在本机运行，前端由 Vite 启动。</strong>按下面四步执行即可。</p>
+
+      <h2 id="environment">1. 准备本地环境与代码</h2>
+      <p>先安装 Git、Docker Desktop（切换到 Linux 容器）、JDK 17、Maven 3.9、Node.js 和 npm。需要运行 DataX 同步任务时再安装 Python；<strong>仓库已包含 DataX，不必单独下载</strong>。安装后重新打开 PowerShell，逐项验证：</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>工具</th><th>验证命令</th><th>通过标准</th></tr></thead>
+        <tbody>
+          <tr><td>Git</td><td><code>git --version</code></td><td>输出版本号</td></tr>
+          <tr><td>Docker Desktop</td><td><code>docker version</code><br><code>docker compose version</code><br><code>docker info --format '{{.OSType}}'</code></td><td>客户端和服务端均可连接；Compose 输出版本；最后一行是 <code>linux</code></td></tr>
+          <tr><td>JDK 17</td><td><code>java -version</code><br><code>javac -version</code></td><td>两者均显示 17；只有 <code>java</code> 没有 <code>javac</code> 表示未正确安装 JDK</td></tr>
+          <tr><td>Maven 3.9</td><td><code>mvn -version</code></td><td>显示 Maven 3.9.x，且其中的 Java 版本和路径指向 JDK 17</td></tr>
+          <tr><td>Node.js / npm</td><td><code>node --version</code><br><code>npm --version</code></td><td>均输出版本号；本机已用 Node.js 24、npm 11，最终以第 4 步构建成功为准</td></tr>
+          <tr><td>Python（DataX 可选）</td><td><code>python --version</code></td><td>输出 Python 3 版本，并可在 PowerShell 执行脚本</td></tr>
+        </tbody>
+      </table></div>
+      <p>任一命令提示“无法识别”，先检查安装是否完成及 <code>PATH</code>，然后重开 PowerShell。<code>docker version</code> 只有 Client、没有 Server 时，先启动 Docker Desktop，等引擎就绪。Maven 显示错误 Java 路径时检查 <code>JAVA_HOME</code>。</p>
+      <p>在 PowerShell 中从项目的 <a href="https://github.com/huanrinnn/Data-Platform" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>获取 <code>main</code> 分支：</p>
+      <pre><code>Set-Location D:\
+git clone --branch main https://github.com/huanrinnn/Data-Platform.git qData-develop
+Set-Location D:\qData-develop</code></pre>
+      <p>仓库跟踪了 <code>datax/bin/datax.py</code>、<code>datax/lib</code> 和 <code>datax/plugin</code> 等运行文件。使用同步任务前确认 Python 可用，并保持 <code>D:\qData-develop\datax</code> 路径与后端 <code>application-dev.yml</code> 中的配置一致；换目录时同步修改配置。</p>
+      <p>若仓库需要授权，先用自己的 GitHub 账号登录。目录已存在则先检查本地修改，再执行 <code>git pull --ff-only origin main</code>；不要重新克隆覆盖旧目录。</p>
+
+      <h2 id="docker">2. 用 Docker 启动基础服务</h2>
+      <p>检查 <code>docker/.env</code>：本机方案使用 <code>DB_TYPE=mysql</code>、<code>EXPOSE_REDIS_PORT=16379</code>。若文件不存在，先从 <code>.env.example</code> 复制。Docker Desktop 启动后执行：</p>
+      <pre><code>Set-Location D:\qData-develop\docker
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+docker compose -f docker-compose-mysql.yml --profile local up -d mysql redis rabbitmq mongodb
+docker compose -f docker-compose-mysql.yml --profile local ps</code></pre>
+      <p>确认四个服务为 <code>healthy</code>。本机端口分别是 MySQL <code>3306</code>、Redis <code>16379</code>、RabbitMQ <code>5672</code>、MongoDB <code>27017</code>。不要执行 <code>--profile light up</code>，那会额外启动镜像版 qData 和 Hadoop。</p>
+      <div class="note"><strong>如果出现 <code>failed to resolve reference</code>、<code>registry-1.docker.io:443</code>、<code>no HTTPS proxy</code> 或 <code>No such image</code>：</strong>这表示 Docker Desktop 没能从 Docker Hub 下载镜像，不是平台数据库初始化失败。先打开 Docker Desktop，确认网络、代理或镜像源可用，再重新拉取。RabbitMQ 首个镜像失败时，Compose 会中断其他镜像，所以 Redis、MongoDB、MySQL 随后显示 <code>No such image</code> 属于连带结果。</div>
+      <pre><code># 先单独测试 Docker Hub 连通性
+docker pull rabbitmq:3.12-management
+
+# 测试成功后再下载其余镜像
+docker pull mysql:8.0
+docker pull redis:6-alpine
+docker pull mongo:4.4
+
+# 所有 pull 成功后再创建服务
+docker compose -f docker-compose-mysql.yml --profile local up -d mysql redis rabbitmq mongodb</code></pre>
+      <p>如果 <code>docker pull</code> 仍然超时，请在 Docker Desktop 的 Settings → Resources → Proxies 中配置可用的 HTTPS 代理，或在 Docker Desktop 使用企业提供的镜像加速地址，然后点击 Apply &amp; Restart。代理地址必须是 Docker Desktop 引擎能够访问的地址，不能想当然填写宿主机的 <code>localhost</code>。也可以先在浏览器打开 Docker Hub 验证网络，但浏览器能访问不代表 Docker 引擎已经使用了同一代理。</p>
+      <p>修改代理或网络后，先执行 <code>docker info</code> 确认 Docker 服务端正常，再重试 <code>docker pull</code>。不要用 <code>docker compose down -v</code> 解决此问题；镜像下载失败不会通过删除数据库卷得到修复。</p>
+
+      <h2 id="database">3. 初始化平台数据库</h2>
+      <p>初始化文件为 <code>docker/database/mysql/init/init.sql</code>。上一步启动 MySQL 时，Compose 会把它挂载到 <code>/docker-entrypoint-initdb.d</code>；<strong>全新空数据目录会自动创建 <code>qdata</code> 库并导入表和初始数据</strong>，不需要再手工执行 SQL。</p>
+      <p>检查是否成功：</p>
+      <pre><code>docker compose -f docker-compose-mysql.yml logs mysql
+docker compose -f docker-compose-mysql.yml exec mysql mysql -uroot -p qdata -e "SHOW TABLES;"</code></pre>
+      <p>第二条命令会提示输入 MySQL root 密码，使用 <code>docker/.env</code> 中的值。若已有 MySQL 数据目录，初始化脚本不会再次执行；脚本含删表语句，<strong>不要直接导入已有业务库，也不要用 <code>down -v</code> 重置数据</strong>。当前 Compose 的数据持久化配置需在长期使用前补齐。</p>
+
+      <h2 id="application">4. 打包并启动前后端</h2>
+      <p>先确认后端 <code>application-dev.yml</code> 中的数据库、Redis、RabbitMQ、MongoDB 地址和密码与 Docker 配置一致。当前默认的本机连接是 <code>127.0.0.1:3306</code>、<code>16379</code>、<code>5672</code>、<code>27017</code>。</p>
+      <p>在仓库根目录打包后端多模块（首次构建需下载 Maven 依赖）：</p>
+      <pre><code>Set-Location D:\qData-develop
+mvn -pl qdata-server,qdata-quality -am -DskipTests clean package</code></pre>
+      <p>然后分别开两个 PowerShell 窗口运行：</p>
+      <pre><code>java -jar D:\qData-develop\qdata-server\target\qdata-server.jar</code></pre>
+      <pre><code>java -jar D:\qData-develop\qdata-quality\target\qdata-quality.jar</code></pre>
+      <p>前端在第三个窗口安装依赖并启动。开发模式不需要 Nginx，也不需要复制前端文件到 Docker：</p>
+      <pre><code>Set-Location D:\qData-develop\qdata-ui
+npm install
+npm run build:prod
+npm run dev</code></pre>
+      <p><code>build:prod</code> 用于验证生产构建；本地访问仍由 <code>npm run dev</code> 提供，默认打开 <code>http://localhost:81/</code>。后端为 <code>8080</code>，质量服务为 <code>8083</code>。登录后验证菜单、数据源连接和一个小任务。</p>
+      <footer class="footer">首次部署只需以上四步。当前仓库跟踪了 <code>docker/.env</code>，其中的凭据应轮换并从版本控制中移出；这份 HTML 还未提交推送到 GitHub。</footer>
+    </main>
+  </div>
+  <script>
+    document.querySelectorAll("pre").forEach(pre => {
+      const button = document.createElement("button");
+      button.className = "copy";
+      button.type = "button";
+      button.textContent = "复制";
+      button.setAttribute("aria-label", "复制命令");
+      button.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(pre.querySelector("code").textContent);
+          button.textContent = "已复制";
+          setTimeout(() => button.textContent = "复制", 1800);
+        } catch {
+          button.textContent = "复制失败";
+          setTimeout(() => button.textContent = "复制", 1800);
+        }
+      });
+      pre.appendChild(button);
+    });
+  </script>
+</body>
+</html>

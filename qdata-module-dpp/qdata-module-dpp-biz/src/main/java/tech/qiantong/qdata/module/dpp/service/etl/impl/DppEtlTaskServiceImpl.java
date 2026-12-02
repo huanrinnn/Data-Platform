@@ -47,6 +47,7 @@ import tech.qiantong.qdata.common.core.domain.AjaxResult;
 import tech.qiantong.qdata.common.core.page.PageResult;
 import tech.qiantong.qdata.common.enums.TaskCatEnum;
 import tech.qiantong.qdata.common.enums.TaskComponentTypeEnum;
+import tech.qiantong.qdata.common.enums.TaskExecutionStatus;
 import tech.qiantong.qdata.common.exception.ServiceException;
 import tech.qiantong.qdata.common.utils.JSONUtils;
 import tech.qiantong.qdata.common.utils.MessageUtils;
@@ -66,6 +67,7 @@ import tech.qiantong.qdata.module.dpp.controller.admin.etl.vo.*;
 import tech.qiantong.qdata.module.dpp.dal.dataobject.etl.*;
 import tech.qiantong.qdata.module.dpp.dal.mapper.etl.DppEtlTaskMapper;
 import tech.qiantong.qdata.module.dpp.service.etl.task.DppEtlTaskDataIntegrationRunner;
+import tech.qiantong.qdata.module.dpp.service.etl.DppTaskProjectGuard;
 import tech.qiantong.qdata.module.dpp.service.etl.task.DataDevelopmentJdbcTaskRunner;
 import tech.qiantong.qdata.module.dpp.service.etl.*;
 import tech.qiantong.qdata.module.dpp.service.scheduler.DppTaskQuartzService;
@@ -98,6 +100,14 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
 
     @Resource
     private DppEtlTaskMapper dppEtlTaskMapper;
+
+    /** 项目归属鉴权：方法级权限答不了"这个任务是不是我项目里的" */
+    @Resource
+    private DppTaskProjectGuard dppTaskProjectGuard;
+
+    /** 遗留运行中实例收尾（独立事务，避免随触发事务一起回滚） */
+    @Resource
+    private StaleTaskInstanceCloser staleTaskInstanceCloser;
 
     @Resource
     private IDppEtlSchedulerService iDppEtlSchedulerService;
@@ -182,6 +192,20 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
         return dppEtlTaskMapper.updateById(updateObj);
     }
 
+    /**
+     * VO 里的 id 是字符串，这里转成 Long；空/非法返回 null（交给后续"任务不存在"分支）。
+     */
+    private Long parseTaskId(String id) {
+        if (StringUtils.isEmpty(id)) {
+            return null;
+        }
+        try {
+            return Long.valueOf(id.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     @Override
     public int removeDppEtlTask(Collection<Long> idList) {
         int sum = 0;
@@ -191,6 +215,8 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
                 sum++;
                 continue;
             }
+            // 项目归属鉴权：不能删别的项目的任务
+            dppTaskProjectGuard.assertTaskAccess(dppEtlTaskDO, "删除");
             //1: Offline task 2: Real-time task 3: Data development task 4: Job task
             String type = dppEtlTaskDO.getType();
             // Check if it is an offline task; if so, get the task code from extended info for API call
@@ -199,22 +225,33 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
                 // Get extended info
                 taskExt = dppEtlTaskExtService.getByTaskId(dppEtlTaskDO.getId());
                 if (taskExt == null) {
-                    throw new ServiceException("dpp.error.data.empty", "No data available");
+                    // 没有扩展记录说明这个任务从未同步到调度器（历史残留/空壳任务）：
+                    // 以前这里直接抛"暂无数据"，导致这种任务永远删不掉（前端表现为"幽灵任务"）。
+                    // 现在只跳过调度器清理，继续把本地任务删掉。
+                    log.warn("任务 {} 缺少扩展记录，跳过调度器清理直接删除本地任务", dppEtlTaskDO.getId());
+                } else {
+                    dppEtlTaskDO.setCode(taskExt.getEtlTaskCode());
                 }
-                dppEtlTaskDO.setCode(taskExt.getEtlTaskCode());
             }
             if (StringUtils.equals("1", dppEtlTaskDO.getStatus())) {
                 throw new ServiceException("dpp.error.task.online.delete", "Online task cannot be deleted, please offline first!");
             }
-            if (dppEtlTaskDO.getDsId() != null && dppEtlTaskDO.getQuartzId() != null || (taskExt != null && StringUtils.isNotEmpty(taskExt.getEtlTaskCode()))) {
-                if (dppEtlTaskDO.getQuartzId() > 0 && ScheduleConstants.QUARTZ.equals(dppEtlTaskDO.getScheduler())) {
-                    schedulerAdapter.delete(ScheduleCommand.builder().jobName(dppEtlTaskDO.getName()).id(dppEtlTaskDO.getQuartzId()).build());
-                } else if (dppEtlTaskDO.getDsId() != null && dppEtlTaskDO.getDsId() > 0)
-                    dsEtlTaskService.deleteTask(dppEtlTaskDO.getProjectCode(), dppEtlTaskDO.getCode());
-                sum += dppEtlTaskMapper.deleteById(id);
-            } else {
-                sum += dppEtlTaskMapper.deleteById(id);
+            // 清理调度器（本地 Quartz 或外部 DS），然后删本地记录。
+            // 注意：quartzId/dsId 可能为 null（空壳任务），必须判空，否则拆箱会 NPE。
+            Long quartzId = dppEtlTaskDO.getQuartzId();
+            Long dsId = dppEtlTaskDO.getDsId();
+            if (quartzId != null && quartzId > 0 && ScheduleConstants.QUARTZ.equals(dppEtlTaskDO.getScheduler())) {
+                schedulerAdapter.delete(ScheduleCommand.builder()
+                        .jobName(dppEtlTaskDO.getName())
+                        .id(quartzId)
+                        .build());
+            } else if (dsId != null && dsId > 0) {
+                dsEtlTaskService.deleteTask(dppEtlTaskDO.getProjectCode(), dppEtlTaskDO.getCode());
             }
+            // 清掉该任务遗留的调度记录，避免留下指向已删任务的脏数据
+            iDppEtlSchedulerService.remove(Wrappers.<DppEtlSchedulerDO>lambdaQuery()
+                    .eq(DppEtlSchedulerDO::getTaskId, id));
+            sum += dppEtlTaskMapper.deleteById(id);
         }
         // Batch delete data integration tasks
         return sum;
@@ -367,6 +404,8 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
 
     @Override
     public Map<String, Object> updateReleaseJobTask(DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
+        // 项目归属鉴权
+        dppTaskProjectGuard.assertTaskAccess(parseTaskId(dppEtlNewNodeSaveReqVO.getId()), "上下线");
         DppEtlTaskDO dppEtlTaskDO = dppEtlTaskMapper.selectById(dppEtlNewNodeSaveReqVO.getId());
         DppEtlSchedulerPageReqVO dppEtlSchedulerPageReqVO = new DppEtlSchedulerPageReqVO();
         dppEtlSchedulerPageReqVO.setTaskId(dppEtlTaskDO.getId());
@@ -451,6 +490,8 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
 
     @Override
     public Map<String, Object> updateReleaseSchedule(DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
+        // 项目归属鉴权
+        dppTaskProjectGuard.assertTaskAccess(parseTaskId(dppEtlNewNodeSaveReqVO.getId()), "修改调度");
         DppEtlTaskDO dppEtlTaskDO = dppEtlTaskMapper.selectById(dppEtlNewNodeSaveReqVO.getId());
         DppEtlSchedulerPageReqVO dppEtlSchedulerPageReqVO = new DppEtlSchedulerPageReqVO();
         dppEtlSchedulerPageReqVO.setTaskId(dppEtlTaskDO.getId());
@@ -550,6 +591,16 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
      */
     @Override
     public DppEtlTaskSaveReqVO createEtlTask(DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
+        // 项目归属鉴权：只能在自己有权限的项目里建任务（请求体里的 projectId/projectCode 不能乱填）
+        dppTaskProjectGuard.assertProjectAccess(dppEtlNewNodeSaveReqVO.getProjectId(),
+                dppEtlNewNodeSaveReqVO.getProjectCode(), "创建");
+        // 带 id 时本方法会走「更新已有任务」分支：必须按**原任务**的项目鉴权，
+        // 否则可以用"自己有权限的项目 + 别人项目的任务 id"覆盖别人的任务
+        if (StringUtils.isNotEmpty(dppEtlNewNodeSaveReqVO.getId())) {
+            dppTaskProjectGuard.assertTaskAccess(parseTaskId(dppEtlNewNodeSaveReqVO.getId()), "修改");
+            // 创建接口只要 add 权限：带 id 走更新分支时必须再验一次 edit，否则"只有新增权限"的人能改已有任务
+            dppTaskProjectGuard.assertEditPermission("修改");
+        }
         if (ScheduleConstants.QUARTZ.equals(dppEtlNewNodeSaveReqVO.getScheduler())) {
             return createLocalDataXEtlTask(dppEtlNewNodeSaveReqVO);
         }
@@ -814,6 +865,8 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
 
     @Override
     public DppEtlTaskSaveReqVO updateEtlTask(DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
+        // 项目归属鉴权
+        dppTaskProjectGuard.assertTaskAccess(parseTaskId(dppEtlNewNodeSaveReqVO.getId()), "修改");
         DppEtlTaskDO dppEtlTaskDO = dppEtlTaskMapper.selectById(dppEtlNewNodeSaveReqVO.getId());
         if (StringUtils.equals("1", dppEtlTaskDO.getStatus()) || StringUtils.equals("-3", dppEtlTaskDO.getStatus())) {
             throw new ServiceException("dpp.error.task.online.modify",
@@ -1058,6 +1111,8 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
 
     @Override
     public Map<String, Object> updateReleaseTask(DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
+        // 项目归属鉴权
+        dppTaskProjectGuard.assertTaskAccess(parseTaskId(dppEtlNewNodeSaveReqVO.getId()), "上下线");
         DppEtlTaskDO dppEtlTaskDO = dppEtlTaskMapper.selectById(dppEtlNewNodeSaveReqVO.getId());
         DppEtlSchedulerPageReqVO dppEtlSchedulerPageReqVO = new DppEtlSchedulerPageReqVO();
         dppEtlSchedulerPageReqVO.setTaskId(dppEtlTaskDO.getId());
@@ -1101,6 +1156,16 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
 
     private void collectMainTaskIdsForStatusChange(DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO, DppEtlTaskDO dppEtlTaskDO, DppEtlSchedulerDO dppEtlSchedulerById) {
 
+        // 本部署的调度器统一是 Quartz：任务上下线只操作本地 Quartz 定时任务与状态，
+        // 不调用 DolphinScheduler（DS 未部署时原实现必然抛 ConnectException）。
+        boolean localQuartz = ScheduleConstants.QUARTZ.equalsIgnoreCase(dppEtlTaskDO.getScheduler())
+                || (dppEtlSchedulerById.getQuartzId() != null && dppEtlSchedulerById.getQuartzId() > 0);
+        if (localQuartz) {
+            releaseLocalQuartzTask(dppEtlTaskDO, dppEtlSchedulerById, dppEtlNewNodeSaveReqVO.getReleaseState());
+            return;
+        }
+
+        // ---- 以下为 DolphinScheduler 调度路径（保留原有行为）----
         // Offline operation
         if (StringUtils.equals("0", dppEtlNewNodeSaveReqVO.getReleaseState())) {
             if (dppEtlSchedulerById.getDsId() != null && dppEtlSchedulerById.getDsId() > 0) {
@@ -1119,6 +1184,8 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
             } else {
                 updateTaskStatus(dppEtlTaskDO.getId(), "-2");
             }
+            // 下线结束直接返回：原实现缺少 return，会继续执行下面的「上线」逻辑并调用 DS
+            return;
         }
 
         // Online operation
@@ -1157,6 +1224,43 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
         } else {
             updateTaskStatus(dppEtlTaskDO.getId(), "-3");
         }
+    }
+
+    /**
+     * Quartz 本地调度下的任务上下线。
+     *
+     * 只操作本地 Quartz 定时任务与 dpp_etl_scheduler / dpp_etl_task 的状态，
+     * 完全不调用 DolphinScheduler —— 当前部署没有 DS，任务级上下线必须能独立工作。
+     *
+     * @param releaseState 0 下线 / 1 上线
+     */
+    private void releaseLocalQuartzTask(DppEtlTaskDO dppEtlTaskDO, DppEtlSchedulerDO dppEtlSchedulerById, String releaseState) {
+        boolean offline = StringUtils.equals("0", releaseState);
+
+        DppEtlSchedulerSaveReqVO schedulerSaveReqVO = new DppEtlSchedulerSaveReqVO();
+        schedulerSaveReqVO.setId(dppEtlSchedulerById.getId());
+        schedulerSaveReqVO.setStatus(releaseState);
+
+        if (offline) {
+            // 下线：停掉本地定时任务（没有则以状态为准）
+            if (dppEtlSchedulerById.getQuartzId() != null && dppEtlSchedulerById.getQuartzId() > 0) {
+                dppTaskQuartzService.offline(dppEtlSchedulerById.getQuartzId());
+            }
+            iDppEtlSchedulerService.updateDppEtlScheduler(schedulerSaveReqVO);
+            updateTaskStatus(dppEtlTaskDO.getId(), "0");
+            return;
+        }
+
+        // 上线：没有定时任务就按 scheduler 里的 cron 新建，再启用
+        Long quartzId = dppEtlSchedulerById.getQuartzId();
+        if (quartzId == null || quartzId < 1) {
+            dppEtlTaskDO.setCronExpression(dppEtlSchedulerById.getCronExpression());
+            quartzId = dppTaskQuartzService.create(dppEtlTaskDO, "dppQuartzJob.dataIntegration(%sL)");
+            schedulerSaveReqVO.setQuartzId(quartzId);
+        }
+        dppTaskQuartzService.online(quartzId);
+        iDppEtlSchedulerService.updateDppEtlScheduler(schedulerSaveReqVO);
+        updateTaskStatus(dppEtlTaskDO.getId(), "1");
     }
 
     /**
@@ -1246,6 +1350,8 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
 
     @Override
     public DppEtlTaskRespVO getDppEtlTaskById(Long id) {
+        // 项目归属鉴权：不能查看别的项目的任务
+        dppTaskProjectGuard.assertTaskAccess(id, "查看");
         DppEtlTaskDO dppEtlTaskDO = dppEtlTaskMapper.selectById(id);
         DppEtlTaskRespVO bean = BeanUtils.toBean(dppEtlTaskDO, DppEtlTaskRespVO.class);
 
@@ -1263,6 +1369,16 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
     @Override
     @Transactional
     public DppEtlTaskSaveReqVO createProcessDefinition(DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
+        // 项目归属鉴权：只能在自己有权限的项目里建任务（请求体里的 projectId/projectCode 不能乱填）
+        dppTaskProjectGuard.assertProjectAccess(dppEtlNewNodeSaveReqVO.getProjectId(),
+                dppEtlNewNodeSaveReqVO.getProjectCode(), "创建");
+        // 带 id 时本方法会走「更新已有任务」分支：必须按**原任务**的项目鉴权，
+        // 否则可以用"自己有权限的项目 + 别人项目的任务 id"覆盖别人的任务
+        if (StringUtils.isNotEmpty(dppEtlNewNodeSaveReqVO.getId())) {
+            dppTaskProjectGuard.assertTaskAccess(parseTaskId(dppEtlNewNodeSaveReqVO.getId()), "修改");
+            // 创建接口只要 add 权限：带 id 走更新分支时必须再验一次 edit，否则"只有新增权限"的人能改已有任务
+            dppTaskProjectGuard.assertEditPermission("修改");
+        }
         if (ScheduleConstants.QUARTZ.equals(dppEtlNewNodeSaveReqVO.getScheduler())) {
             return createProcessDefinitionQuartz(dppEtlNewNodeSaveReqVO);
         }
@@ -1369,6 +1485,10 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
         DppEtlTaskLogSaveReqVO dppEtlTaskLogSaveReqVO = BeanUtils.toBean(dppEtlNewNodeSaveReqVO, DppEtlTaskLogSaveReqVO.class);
         dppEtlTaskLogSaveReqVO.setId(null);
         dppEtlTaskLogSaveReqVO.setDsId(0L);
+        // locations 在保存请求里是 List，而任务日志表里是 String：
+        // 直接 BeanUtils 拷贝会调用 List.toString() 写出 `[{taskCode=xxx, x=0, y=0}]` 这种非法 JSON，
+        // 导致查询实例日志时按 taskCode 匹配不到节点（日志显示为空）。这里显式序列化成 JSON。
+        dppEtlTaskLogSaveReqVO.setLocations(JSONUtils.toJson(dppEtlNewNodeSaveReqVO.getLocations()));
         Long dppEtlTaskLog = iDppEtlTaskLogService.createDppEtlTaskLog(dppEtlTaskLogSaveReqVO);
         dppEtlTaskLogSaveReqVO.setId(dppEtlTaskLog);
 
@@ -1400,6 +1520,8 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
 
     @Override
     public DppEtlTaskSaveReqVO updateProcessDefinition(DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
+        // 项目归属鉴权：只能修改自己项目的任务
+        dppTaskProjectGuard.assertTaskAccess(parseTaskId(dppEtlNewNodeSaveReqVO.getId()), "修改");
         DppEtlTaskDO dppEtlTaskDO = dppEtlTaskMapper.selectById(dppEtlNewNodeSaveReqVO.getId());
         if (StringUtils.equals("1", dppEtlTaskDO.getStatus()) || StringUtils.equals("-3", dppEtlTaskDO.getStatus())) {
             throw new ServiceException("dpp.error.task.online.modify",
@@ -1503,6 +1625,8 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
 
         // Create the task log.
         DppEtlTaskLogSaveReqVO dppEtlTaskLogSaveReqVO = BeanUtils.toBean(dppEtlNewNodeSaveReqVO, DppEtlTaskLogSaveReqVO.class);
+        // 同上：locations 必须序列化成合法 JSON，否则按 taskCode 关联不到节点日志
+        dppEtlTaskLogSaveReqVO.setLocations(JSONUtils.toJson(dppEtlNewNodeSaveReqVO.getLocations()));
         DppEtlTaskLogRespVO dppEtlTaskLogByRequest = this.getDppEtlTaskLogByRequest(dppEtlTaskLogSaveReqVO);
         if (dppEtlTaskLogByRequest == null) {
             Long dppEtlTaskLog = iDppEtlTaskLogService.createDppEtlTaskLog(dppEtlTaskLogSaveReqVO);
@@ -1536,7 +1660,52 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
     }
 
     @Override
+    public void updateWriteMode(Long taskId, String writeModeType) {
+        // 项目归属鉴权
+        dppTaskProjectGuard.assertTaskAccess(taskId, "修改");
+        DppEtlTaskDO task = dppEtlTaskMapper.selectById(taskId);
+        if (task == null) {
+            throw new ServiceException("dpp.error.task.notfound.refresh",
+                    "Task does not exist; refresh and try again");
+        }
+        // 与整体编辑保持同一条规则：上线任务需要先下线才能改
+        if (StringUtils.equals("1", task.getStatus())) {
+            throw new ServiceException("dpp.error.task.online.modify",
+                    "Online tasks cannot be modified; take the task offline first");
+        }
+
+        List<DppEtlNodeRespVO> nodes = iDppEtlNodeService.listNodeByTaskId(taskId);
+        if (CollectionUtils.isEmpty(nodes)) {
+            throw new ServiceException("dpp.error.data.empty", "任务没有可修改的节点，请检查任务配置");
+        }
+
+        int updated = 0;
+        for (DppEtlNodeRespVO node : nodes) {
+            Map<String, Object> params = JSONUtils.convertTaskDefinitionJsonMap(node.getParameters());
+            // 写节点：节点级 componentType=91，或参数里的 componentType=91
+            boolean isWriter = StringUtils.equals("91", String.valueOf(node.getComponentType()))
+                    || StringUtils.equals("91", String.valueOf(params.get("componentType")));
+            if (!isWriter) {
+                continue;
+            }
+            params.put("writeModeType", writeModeType);
+            DppEtlNodeSaveReqVO updateReqVO = new DppEtlNodeSaveReqVO();
+            updateReqVO.setId(node.getId());
+            updateReqVO.setParameters(JSONUtils.toJson(params));
+            iDppEtlNodeService.updateDppEtlNode(updateReqVO);
+            updated++;
+        }
+
+        if (updated == 0) {
+            throw new ServiceException("dpp.error.data.empty",
+                    "没找到写入节点（该任务可能不是数据同步任务）");
+        }
+    }
+
+    @Override
     public Map<String, Object> releaseTaskCrontab(DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
+        // 项目归属鉴权
+        dppTaskProjectGuard.assertTaskAccess(parseTaskId(dppEtlNewNodeSaveReqVO.getId()), "修改调度");
         DppEtlTaskDO dppEtlTaskDO = dppEtlTaskMapper.selectById(dppEtlNewNodeSaveReqVO.getId());
         DppEtlSchedulerPageReqVO dppEtlSchedulerPageReqVO = new DppEtlSchedulerPageReqVO();
         dppEtlSchedulerPageReqVO.setTaskId(dppEtlTaskDO.getId());
@@ -1548,11 +1717,8 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
             dppEtlSchedulerById = iDppEtlSchedulerService.createDppEtlSchedulerNew(dppEtlSchedulerSaveReqVO);
         }
 
-        if (StringUtils.equals("1", dppEtlSchedulerById.getStatus())) {
-            throw new ServiceException("dpp.error.scheduler.online.modify",
-                    "The scheduler is online and cannot be modified; take it offline first");
-        }
-
+        // 允许在线改调度：直接更新 cron 并同步 Quartz 触发器，不需要先下线
+        // （列表页「调度」快捷入口就是这条路，用户改周期最频繁，强制下线会非常繁琐）
         if (StringUtils.isEmpty(dppEtlNewNodeSaveReqVO.getCrontab()) ||
                 StringUtils.equals(dppEtlSchedulerById.getCronExpression(), dppEtlNewNodeSaveReqVO.getCrontab())) {
             return new HashMap<>();
@@ -1592,6 +1758,8 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
 
     @Override
     public DppEtlTaskUpdateQueryRespVO getuUpdateQueryInfo(Long id) {
+        // 项目归属鉴权
+        dppTaskProjectGuard.assertTaskAccess(id, "查看");
         MPJLambdaWrapper<DppEtlTaskDO> lambdaWrapper = new MPJLambdaWrapper();
         lambdaWrapper.selectAll(DppEtlTaskDO.class)
                 .select("t3.NICK_NAME AS personChargeName")
@@ -1780,6 +1948,8 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
 
     @Override
     public AjaxResult startDppEtlTask(Long id) {
+        // 项目归属鉴权：不能执行别的项目的任务
+        dppTaskProjectGuard.assertTaskAccess(id, "执行");
         DppEtlTaskDO dppEtlTaskDO = dppEtlTaskMapper.selectById(id);
         if (dppEtlTaskDO == null) {
             return error(MessageUtils.messageWithFallback(
@@ -1849,6 +2019,9 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
                     "Task does not exist; refresh and try again");
         }
 
+        // 先把该任务遗留的「运行中」实例收尾，避免线程中断/重启后实例永远显示运行中
+        closeStaleRunningInstances(dppEtlTaskDO.getId());
+
         // Create the task instance first so subsequent status updates and logs reference the same execution.
         DppEtlTaskInstanceDO instance = dppEtlTaskDataIntegrationRunner.createLocalDataXTaskInstance(dppEtlTaskDO);
         StringBuilder taskLog = new StringBuilder();
@@ -1859,8 +2032,47 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
         LogUtils.appendLocalLogLine(taskLog, "Set task startTime: " + instance.getStartTime().getTime());
         LogUtils.appendLocalLogLine(taskLog, "Set task appId: " + dppEtlTaskDO.getId() + "_" + instance.getId());
 
-        // Start the data integration task.
-        dppEtlTaskDataIntegrationRunner.startDppEtlTaskDataIntegration(dppEtlTaskDO, instance, taskLog);
+        try {
+            // Start the data integration task.
+            dppEtlTaskDataIntegrationRunner.startDppEtlTaskDataIntegration(dppEtlTaskDO, instance, taskLog);
+        } catch (Exception e) {
+            // 执行器内部已经处理了常规异常；这里兜住"执行器自身没机会回写状态"的情况，
+            // 否则实例会一直停在运行中，用户既看不到失败也看不到日志。
+            log.error("DataX 任务执行异常（执行器未回写状态），taskId={}, instanceId={}", id, instance.getId(), e);
+            markInstanceFailedQuietly(instance, e);
+            throw e;
+        }
+    }
+
+    /**
+     * 把该任务遗留的「运行中」实例标记为失败（独立事务，见 {@link StaleTaskInstanceCloser}）。
+     *
+     * <p>触发场景：执行线程被中断、服务重启、或历史事务回滚导致状态没有回写。
+     * <p>判断依据不是"跑了多久"，而是执行期运行标记：正常跑十几分钟的长任务不能被误判成遗留。
+     */
+    private void closeStaleRunningInstances(Long taskId) {
+        try {
+            int closed = staleTaskInstanceCloser.closeStale(taskId);
+            if (closed > 0) {
+                log.warn("已收尾 {} 个遗留运行中实例，taskId={}", closed, taskId);
+            }
+        } catch (Exception e) {
+            log.warn("收尾遗留运行中实例失败，taskId={}", taskId, e);
+        }
+    }
+
+    /** 尽力把实例标为失败（失败也不影响主流程） */
+    private void markInstanceFailedQuietly(DppEtlTaskInstanceDO instance, Exception e) {
+        if (instance == null || instance.getId() == null) {
+            return;
+        }
+        try {
+            instance.setStatus(String.valueOf(TaskExecutionStatus.FAILURE.getCode()));
+            instance.setEndTime(new Date());
+            dppEtlTaskInstanceService.updateById(instance);
+        } catch (Exception ex) {
+            log.warn("回写实例失败状态失败，instanceId={}, 原始异常={}", instance.getId(), e.getMessage(), ex);
+        }
     }
 
     /**
@@ -1878,6 +2090,9 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
                     "dpp.error.task.notfound.refresh", "Task does not exist; refresh and try again"));
             return;
         }
+        // 先把该任务遗留的「运行中」实例收尾（线程中断/重启/事务回滚都会留下这种实例），
+        // 与 DataX 链路保持一致：真正还在跑的实例靠运行标记保护，不会被误标失败
+        closeStaleRunningInstances(task.getId());
         // Encapsulate JDBC execution, instance persistence, and logging details in the dpp.jdbc package.
         // Persist the task instance before execution so every subsequent log has an instance to reference.
         DppEtlTaskInstanceDO instance = dataDevelopmentJdbcTaskRunner.createDataDevelopmentTaskInstance(task);
@@ -2194,6 +2409,9 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
 
     @Override
     public DppEtlNewNodeSaveReqVO createEtlTaskFront(DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
+        // 项目归属鉴权：只能在自己有权限的项目里建任务（请求体里的 projectId/projectCode 不能乱填）
+        dppTaskProjectGuard.assertProjectAccess(dppEtlNewNodeSaveReqVO.getProjectId(),
+                dppEtlNewNodeSaveReqVO.getProjectCode(), "创建");
 
         // Generate task code
         String taskCode = String.valueOf(schedulerAdapter.generateTaskCode(dppEtlNewNodeSaveReqVO.getProjectCode()));
@@ -2253,6 +2471,9 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
      */
     @Override
     public DppEtlTaskSaveReqVO createEtlTaskFrontPostposition(DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
+        // 项目归属鉴权：只能在自己有权限的项目里建任务（请求体里的 projectId/projectCode 不能乱填）
+        dppTaskProjectGuard.assertProjectAccess(dppEtlNewNodeSaveReqVO.getProjectId(),
+                dppEtlNewNodeSaveReqVO.getProjectCode(), "创建");
         // Task type; 1: Offline task 2: Real-time task 3: Data development task 4: Job task
         String type = dppEtlNewNodeSaveReqVO.getType();
         if (StringUtils.equals("1", type)) {
@@ -2292,6 +2513,8 @@ public class DppEtlTaskServiceImpl extends ServiceImpl<DppEtlTaskMapper, DppEtlT
 
     @Override
     public DppEtlTaskUpdateQueryRespVO getupdateQueryFront(Long id) {
+        // 项目归属鉴权
+        dppTaskProjectGuard.assertTaskAccess(id, "查看");
 
         DppEtlTaskDO dppEtlTaskDO = dppEtlTaskMapper.selectById(id);
         DppEtlTaskUpdateQueryRespVO bean = new DppEtlTaskUpdateQueryRespVO(dppEtlTaskDO);

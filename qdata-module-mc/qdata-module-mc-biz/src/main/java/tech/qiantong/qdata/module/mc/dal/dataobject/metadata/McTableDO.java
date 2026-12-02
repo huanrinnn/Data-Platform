@@ -203,4 +203,9 @@ public class McTableDO extends BaseEntity {
      */
     @TableField(exist = false)
     private String datasourceType;
+
+    /** 项目隔离：元数据表归属项目 */
+    private Long projectId;
+
+    private String projectCode;
 }

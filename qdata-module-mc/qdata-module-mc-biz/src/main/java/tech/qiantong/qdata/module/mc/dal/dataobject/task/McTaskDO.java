@@ -127,4 +127,9 @@ public class McTaskDO extends BaseEntity {
      * Responsible department
      */
     private Long responsibleDept;
+
+    /** 项目隔离 */
+    private Long projectId;
+
+    private String projectCode;
 }

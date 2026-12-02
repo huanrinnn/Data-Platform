@@ -1,0 +1,21 @@
+{
+  "msg": "操作成功",
+  "code": 200,
+  "data": [
+    {
+      "creatorId": null,
+      "createBy": "admin",
+      "createTime": "2025-09-18 14:06:47",
+      "updateBy": null,
+      "updateTime": null,
+      "remark": null,
+      "postId": 2,
+      "postCode": "DM",
+      "postName": "部门经理",
+      "postSort": 1,
+      "status": "0",
+      "flag": false,
+      "updatorId": null
+    }
+  ]
+}

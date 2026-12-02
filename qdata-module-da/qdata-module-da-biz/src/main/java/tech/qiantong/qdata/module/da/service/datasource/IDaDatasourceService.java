@@ -27,6 +27,8 @@ import tech.qiantong.qdata.common.database.constants.DbQueryProperty;
 import tech.qiantong.qdata.common.database.core.DbColumn;
 import tech.qiantong.qdata.common.database.core.DbTable;
 import tech.qiantong.qdata.module.att.api.project.dto.AttProjectReqDTO;
+import tech.qiantong.qdata.module.da.api.datasource.dto.DatasourceAlterTableReqDTO;
+import tech.qiantong.qdata.module.da.api.datasource.dto.DatasourceRenameColumnReqDTO;
 import tech.qiantong.qdata.module.att.api.project.dto.AttProjectRespDTO;
 import tech.qiantong.qdata.module.da.api.datasource.dto.DatasourceCreaTeTableReqDTO;
 import tech.qiantong.qdata.module.da.controller.admin.datasource.vo.DaDatasourcePageReqVO;
@@ -200,6 +202,33 @@ public interface IDaDatasourceService extends IService<DaDatasourceDO> {
     boolean creaDatasourceTeTable(DatasourceCreaTeTableReqDTO datasourceCreaTeTableReqDTO);
 
     boolean creaDatasourceTeTable(DbQuery dbQuery, DbQueryProperty dbQueryProperty, DatasourceCreaTeTableReqDTO datasourceCreaTeTableReqDTO);
+
+    /**
+     * 给已有表补充列（已存在的列自动跳过）。
+     *
+     * 场景：数据加工任务选择「写入已有表」，但输出列里有目标表没有的列（常量列/派生列），
+     * 需要先 ALTER ADD COLUMN，否则 INSERT 会失败。
+     *
+     * @return 实际新增的列数
+     */
+    int alterDatasourceAddColumns(DatasourceAlterTableReqDTO datasourceAlterTableReqDTO);
+
+    /**
+     * 重命名已有表的列（ALTER TABLE ... CHANGE COLUMN）。
+     *
+     * 场景：数据加工「写入已有表」把源列改名后输出，目标是改目标表列名而不是新增列。
+     * 旧列不存在或新列已存在时跳过。
+     *
+     * @return 实际重命名的列数
+     */
+    int alterDatasourceRenameColumns(DatasourceRenameColumnReqDTO datasourceRenameColumnReqDTO);
+
+    /**
+     * 修改已有表的列类型（ALTER TABLE ... MODIFY COLUMN）。
+     * 场景：加工任务「原样输出」时，目标列类型比源数据严格（源 varchar → 目标 datetime），
+     * 脏数据会导致整条写入失败；按源表类型对齐后即可原样写入。
+     */
+    int alterDatasourceModifyColumnTypes(DatasourceAlterTableReqDTO datasourceAlterTableReqDTO);
 
 
     /**

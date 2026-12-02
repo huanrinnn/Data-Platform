@@ -50,6 +50,8 @@ public interface McTableMapper extends BaseMapperX<McTableDO> {
         lambdaWrapperX.eqIfPresent(McTableDO::getTaskId, reqVO.getTaskId())
                 .eqIfPresent(McTableDO::getDbId, reqVO.getDbId())
                 .eqIfPresent(McTableDO::getDatasourceId, reqVO.getDatasourceId())
+                .eqIfPresent(McTableDO::getProjectId, reqVO.getProjectId())
+                .eqIfPresent(McTableDO::getProjectCode, reqVO.getProjectCode())
                 .eqIfPresent(McTableDO::getVersion, reqVO.getVersion())
                 .likeIfPresent(McTableDO::getTableName, reqVO.getTableName())
                 .likeIfPresent(McTableDO::getTableComment, reqVO.getTableComment())

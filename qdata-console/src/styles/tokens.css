@@ -1,0 +1,113 @@
+/*
+ * qData Console — design tokens
+ * Source of truth for colour / spacing / radius / elevation.
+ * Tailwind reads the same values (tailwind.config.js); keep both in sync.
+ */
+
+:root {
+  /* ---------- brand ---------- */
+  --qd-brand-50: #eef3ff;
+  --qd-brand-100: #dce6fe;
+  --qd-brand-200: #bfd0fd;
+  --qd-brand-300: #93b0fb;
+  --qd-brand-400: #6088f7;
+  --qd-brand-500: #3b82f6;
+  --qd-brand-600: #2563eb;
+  --qd-brand-700: #1e40af;
+  --qd-brand-800: #1b3796;
+  --qd-brand-900: #172e7a;
+
+  /* ---------- accent (amber, attention only) ---------- */
+  --qd-accent-100: #feedc7;
+  --qd-accent-500: #d97706;
+  --qd-accent-700: #92400e;
+
+  /* ---------- surfaces ---------- */
+  --qd-bg-page: #f8fafc;
+  --qd-bg-card: #ffffff;
+  --qd-bg-sunken: #f1f5f9;
+  --qd-bg-hover: #f1f5f9;
+  --qd-border: #e2e8f0;
+  --qd-border-strong: #cbd5e1;
+
+  /* ---------- text ---------- */
+  --qd-text-primary: #0f172a;
+  --qd-text-secondary: #334155;
+  --qd-text-tertiary: #64748b;
+  --qd-text-disabled: #94a3b8;
+  --qd-text-inverse: #ffffff;
+
+  /* ---------- semantic state ---------- */
+  --qd-success: #059669;
+  --qd-success-bg: #ecfdf5;
+  --qd-warning: #d97706;
+  --qd-warning-bg: #fffbeb;
+  --qd-danger: #dc2626;
+  --qd-danger-bg: #fef2f2;
+  --qd-info: #2563eb;
+  --qd-info-bg: #eff6ff;
+
+  /* ---------- radius ---------- */
+  --qd-radius-sm: 6px;
+  --qd-radius-md: 8px;
+  --qd-radius-lg: 10px;
+  --qd-radius-xl: 12px;
+  --qd-radius-full: 999px;
+
+  /* ---------- spacing (4/8 rhythm, density 8/10) ---------- */
+  --qd-space-xs: 2px;
+  --qd-space-sm: 4px;
+  --qd-space-md: 8px;
+  --qd-space-lg: 12px;
+  --qd-space-xl: 16px;
+  --qd-space-2xl: 24px;
+  --qd-space-3xl: 32px;
+
+  /* ---------- elevation ---------- */
+  --qd-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --qd-shadow-raised: 0 2px 4px rgba(15, 23, 42, 0.05), 0 6px 16px rgba(15, 23, 42, 0.08);
+  --qd-shadow-overlay: 0 8px 24px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --qd-shadow-focus: 0 0 0 3px rgba(30, 64, 175, 0.18);
+
+  /* ---------- layout ---------- */
+  --qd-sidebar-w: 232px;
+  --qd-sidebar-w-collapsed: 60px;
+  --qd-topbar-h: 52px;
+  --qd-tabbar-h: 38px;
+
+  /* ---------- motion (restrained: motion 3/10) ---------- */
+  --qd-duration-fast: 120ms;
+  --qd-duration-base: 200ms;
+  --qd-duration-slow: 300ms;
+  --qd-ease-standard: cubic-bezier(0.2, 0, 0.2, 1);
+}
+
+/* Dark theme is scoped on <html class="dark"> — values are independently
+   contrast-checked, never derived by inverting the light palette. */
+.dark {
+  --qd-bg-page: #0b1220;
+  --qd-bg-card: #111a2b;
+  --qd-bg-sunken: #0e1726;
+  --qd-bg-hover: #17233a;
+  --qd-border: #22304a;
+  --qd-border-strong: #2f405e;
+
+  --qd-text-primary: #e8eef8;
+  --qd-text-secondary: #b9c6db;
+  --qd-text-tertiary: #8fa2bd;
+  --qd-text-disabled: #64748b;
+
+  --qd-brand-700: #6a9bff;
+  --qd-success: #34d399;
+  --qd-success-bg: rgba(5, 150, 105, 0.14);
+  --qd-warning: #fbbf24;
+  --qd-warning-bg: rgba(217, 119, 6, 0.16);
+  --qd-danger: #f87171;
+  --qd-danger-bg: rgba(220, 38, 38, 0.14);
+  --qd-info: #60a5fa;
+  --qd-info-bg: rgba(37, 99, 235, 0.16);
+
+  --qd-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --qd-shadow-raised: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --qd-shadow-overlay: 0 8px 28px rgba(0, 0, 0, 0.6);
+}

@@ -56,7 +56,8 @@ spring:
     neo4j:
       uri: bolt://127.0.0.1:7687
       username: neo4j
-      password: Ej^iUNFLp9MQouc1
+      # 与 docker/docker-compose-base-mysql.yml 里 neo4j 服务的 NEO4J_AUTH 保持一致
+      password: InC3tmU4bijT4vkl
   datasource:
     druid:
       stat-view-servlet:

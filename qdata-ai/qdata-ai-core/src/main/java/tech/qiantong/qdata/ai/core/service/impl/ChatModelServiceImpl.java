@@ -33,6 +33,7 @@ import org.springframework.ai.ollama.api.OllamaChatOptions;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.api.OpenAiApi;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tech.qiantong.qdata.ai.core.enums.AiPlatformEnum;
 import tech.qiantong.qdata.ai.core.service.IChatModelService;
@@ -47,6 +48,7 @@ import tech.qiantong.qdata.module.ai.service.model.IAiModelService;
  *
  * @author fabian
  */
+@Slf4j
 @Service
 public class ChatModelServiceImpl implements IChatModelService {
 
@@ -65,10 +67,16 @@ public class ChatModelServiceImpl implements IChatModelService {
     @Override
     public ChatModel getChatModel(String platForm, String baseUrl, String apiKey, String modelName) {
         ChatModel chatModel;
+        // api_key 允许两种存法：AesEncryptUtil 加密后的密文，或直接填写的明文。
+        // 旧实现把解密结果直接赋回 apiKey，解密失败时 desEncrypt 返回 null，
+        // 明文配置就变成"Required fields cannot be empty"，模型管理页填的 Key 永远用不了。
         try {
-            apiKey = AesEncryptUtil.desEncrypt(apiKey);
+            String decrypted = AesEncryptUtil.desEncrypt(apiKey);
+            if (StrUtil.isNotBlank(decrypted)) {
+                apiKey = decrypted;
+            }
         } catch (Exception e) {
-            e.printStackTrace();
+            log.warn("api key is not an encrypted value, fallback to plain text");
         }
         switch (AiPlatformEnum.validatePlatform(platForm)) {
             case OPENAI -> chatModel = this.getOpenAiChatModel(baseUrl, apiKey, modelName);

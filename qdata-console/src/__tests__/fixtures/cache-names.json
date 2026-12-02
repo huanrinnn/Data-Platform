@@ -1,0 +1,48 @@
+{
+  "msg": "操作成功",
+  "code": 200,
+  "data": [
+    {
+      "cacheName": "login_tokens:",
+      "cacheKey": "",
+      "cacheValue": "",
+      "remark": "User Info"
+    },
+    {
+      "cacheName": "sys_config:",
+      "cacheKey": "",
+      "cacheValue": "",
+      "remark": "Config Info"
+    },
+    {
+      "cacheName": "sys_dict:",
+      "cacheKey": "",
+      "cacheValue": "",
+      "remark": "Data Dictionary"
+    },
+    {
+      "cacheName": "captcha_codes:",
+      "cacheKey": "",
+      "cacheValue": "",
+      "remark": "Captcha"
+    },
+    {
+      "cacheName": "repeat_submit:",
+      "cacheKey": "",
+      "cacheValue": "",
+      "remark": "Repeat Submit"
+    },
+    {
+      "cacheName": "rate_limit:",
+      "cacheKey": "",
+      "cacheValue": "",
+      "remark": "Rate Limit"
+    },
+    {
+      "cacheName": "pwd_err_cnt:",
+      "cacheKey": "",
+      "cacheValue": "",
+      "remark": "Password Error Count"
+    }
+  ]
+}

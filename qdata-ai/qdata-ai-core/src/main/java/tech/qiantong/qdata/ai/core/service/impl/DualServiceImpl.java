@@ -133,6 +133,11 @@ public class DualServiceImpl implements IDsEtlExecutorService, IDsEtlNodeService
     }
 
     @Override
+    public List<AttProjectRespDTO> getProjectsByUser(Long userId) {
+        return List.of();
+    }
+
+    @Override
     public PageResult<AttProjectRespDTO> getAttProjectPage(AttProjectReqDTO attProjectReqDTO) {
         return null;
     }

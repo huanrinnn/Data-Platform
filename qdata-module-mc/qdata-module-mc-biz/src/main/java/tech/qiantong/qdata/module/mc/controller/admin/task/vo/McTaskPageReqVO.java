@@ -92,4 +92,9 @@ public class McTaskPageReqVO extends PageParam {
     @TableField(exist = false)
     private Date createTimeEnd;
 
+    /** 项目隔离 */
+    private Long projectId;
+
+    private String projectCode;
+
 }

@@ -67,5 +67,9 @@ public class AttClientRespDTO {
     /** Delete Flag */
     private Boolean delFlag;
 
+    /** 应用归属人：网关调用日志按它归因到「我的调用」 */
+    private Long creatorId;
+
+    private String createBy;
 
 }

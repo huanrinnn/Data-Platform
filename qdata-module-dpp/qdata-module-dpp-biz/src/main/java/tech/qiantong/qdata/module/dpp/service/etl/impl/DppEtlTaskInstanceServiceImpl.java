@@ -85,6 +85,10 @@ public class DppEtlTaskInstanceServiceImpl extends ServiceImpl<DppEtlTaskInstanc
     @Resource
     private IAttProjectApi attProjectApi;
 
+    /** 项目归属鉴权：实例的归属跟随它的任务 */
+    @Resource
+    private DppTaskProjectGuard dppTaskProjectGuard;
+
     @Resource
     private IDppEtlTaskService dppEtlTaskService;
 
@@ -148,6 +152,8 @@ public class DppEtlTaskInstanceServiceImpl extends ServiceImpl<DppEtlTaskInstanc
 
     @Override
     public int updateDppEtlTaskInstance(DppEtlTaskInstanceSaveReqVO updateReqVO) {
+        // 项目归属鉴权：实例所属任务必须在当前用户的项目里
+        assertInstanceAccess(updateReqVO == null ? null : updateReqVO.getId(), "修改");
         // Validate
 
         // Update data integration task instance
@@ -157,8 +163,36 @@ public class DppEtlTaskInstanceServiceImpl extends ServiceImpl<DppEtlTaskInstanc
 
     @Override
     public int removeDppEtlTaskInstance(Collection<Long> idList) {
+        // 项目归属鉴权：逐个按实例所属任务校验，避免拿到别项目实例 id 就能删执行记录
+        if (idList != null) {
+            for (Long id : idList) {
+                assertInstanceAccess(id, "删除");
+            }
+        }
         // Batch delete data integration task instance
         return dppEtlTaskInstanceMapper.deleteBatchIds(idList);
+    }
+
+    /**
+     * 按实例所属任务做项目归属校验（实例本身没有项目字段，归属跟随任务）。
+     *
+     * @param taskInstanceId 实例 id
+     * @param action         动作名
+     */
+    private void assertInstanceAccess(Long taskInstanceId, String action) {
+        if (taskInstanceId == null) {
+            return;
+        }
+        DppEtlTaskInstanceDO instance;
+        try {
+            instance = dppEtlTaskInstanceMapper.selectById(taskInstanceId);
+        } catch (Exception e) {
+            return;
+        }
+        if (instance == null || instance.getTaskId() == null) {
+            return;
+        }
+        dppTaskProjectGuard.assertTaskAccess(instance.getTaskId(), action);
     }
 
     @Override
@@ -387,6 +421,8 @@ public class DppEtlTaskInstanceServiceImpl extends ServiceImpl<DppEtlTaskInstanc
 
     @Override
     public AjaxResult execute(Long taskInstanceId, ExecuteType executeType) {
+        // 项目归属鉴权：不能执行别的项目的实例
+        assertInstanceAccess(taskInstanceId, "执行");
         DppEtlTaskInstanceDO dppEtlTaskInstanceDO = this.getById(taskInstanceId);
         if (dppEtlTaskInstanceDO == null) {
             return error(MessageUtils.messageWithFallback("dpp.error.task.instance.notfound.refresh",
@@ -419,6 +455,8 @@ public class DppEtlTaskInstanceServiceImpl extends ServiceImpl<DppEtlTaskInstanc
 
     @Override
     public List<DppEtlTaskInstanceTreeListRespVO> subNodelist(Long taskInstanceId, Long nodeInstanceId) {
+        // 项目归属鉴权：实例归属跟随它的任务
+        assertInstanceAccess(taskInstanceId, "查看");
         List<DppEtlTaskInstanceTreeListRespVO> list = baseMapper.listSubNodeInstance(taskInstanceId, nodeInstanceId);
         if (list != null && list.size() > 0) {
             list.stream().forEach(e -> {
@@ -433,6 +471,8 @@ public class DppEtlTaskInstanceServiceImpl extends ServiceImpl<DppEtlTaskInstanc
 
     @Override
     public DppEtlTaskInstanceLogStatusRespDTO getLogByTaskInstanceId(Long taskInstanceId) {
+        // 项目归属鉴权：不能读别的项目实例的执行日志（日志里含连接、SQL 等排障信息）
+        assertInstanceAccess(taskInstanceId, "查看");
         String log = "";
         DppEtlTaskInstanceDO dppEtlTaskInstanceDO = this.getById(taskInstanceId);
         // Get task info

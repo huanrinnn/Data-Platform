@@ -126,38 +126,23 @@
     </dependencies>
     <build>
         <plugins>
-            <!-- Package all modules in a jar-->
+            <!--
+              打包方式：标准 Spring Boot 可执行 jar（所有依赖都放 BOOT-INF/lib，由 repackage 生成）。
+              历史上这里是 shade(只内联 tech.qiantong) + repackage(excludeGroupIds=tech.qiantong) 的组合，
+              有两个坑：
+                1) maven-jar-plugin 默认 forceCreation=false，增量构建会跳过重建薄 jar，
+                   shade 于是拿到"上一次已经 repackage 过的胖 jar"再压一遍，
+                   BOOT-INF/lib/*.jar 变成压缩条目 → 启动报 "nested jar files must be stored without compression"；
+                2) repackage 在 Windows 上还可能因为残留的 *.jar.original 改名失败。
+              干脆去掉 shade：repackage 自己就能产出标准可执行 jar，增量/clean 构建结果一致。
+            -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-shade-plugin</artifactId>
-                <version>3.2.1</version>
-                <executions>
-                    <execution>
-                        <goals>
-                            <goal>shade</goal>
-                        </goals>
-                        <configuration>
-                            <!-- Limit processing to tech.qiantong related dependencies only -->
-                            <artifactSet>
-                                <includes>
-                                    <include>tech.qiantong:*:*</include> <!-- Only include all dependencies starting with tech.qiantong -->
-                                </includes>
-                            </artifactSet>
-
-                            <filters>
-                                <filter>
-                                    <artifact>*:*</artifact>
-                                    <excludes>
-                                        <!-- Exclude unnecessary files such as signature files in JAR -->
-                                        <exclude>META-INF/*.SF</exclude>
-                                        <exclude>META-INF/*.DSA</exclude>
-                                        <exclude>META-INF/*.RSA</exclude>
-                                    </excludes>
-                                </filter>
-                            </filters>
-                        </configuration>
-                    </execution>
-                </executions>
+                <artifactId>maven-jar-plugin</artifactId>
+                <version>3.5.0</version>
+                <configuration>
+                    <forceCreation>true</forceCreation>
+                </configuration>
             </plugin>
 
             <!-- maven-compiler-plugin configuration -->
@@ -192,8 +177,8 @@
                 <version>2.5.15</version>
                 <configuration>
                     <fork>true</fork> <!-- Without this configuration, devtools will not take effect -->
-                    <!-- Exclude all modules under `tech.qiantong` -->
-                    <excludeGroupIds>tech.qiantong</excludeGroupIds>
+                    <!-- 不再排除 tech.qiantong：这些依赖直接进 BOOT-INF/lib，
+                         避免依赖"shade 先把它们内联进 classes"这种脆弱组合 -->
                 </configuration>
                 <executions>
                     <execution>

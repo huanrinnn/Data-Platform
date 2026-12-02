@@ -262,16 +262,31 @@ public class DppQualityTaskServiceImpl  extends ServiceImpl<DppQualityTaskMapper
     public int removeDppQualityTask(Collection<Long> idList) {
         // Batch delete data quality tasks
         for (Long id : idList) {
-            // Query DaDiscoveryTaskDO details
             DppQualityTaskDO dppQualityTaskDO = dppQualityTaskMapper.selectById(id);
-            if (dppQualityTaskDO != null &&
-                    (dppQualityTaskDO.getSystemJobId() != null || !StringUtils.equals("0",dppQualityTaskDO.getTaskCode())) ) {
-                // Extract systemJobId
-                if(StringUtils.equals("0",dppQualityTaskDO.getStatus())){
-                    throw new ServiceException("dpp.error.task.online.delete", "Online task cannot be deleted, please offline first!");
-                }
-                DsStatusRespDTO dsStatusRespDTO = dsEtlTaskService.deleteTask(projectCode, dppQualityTaskDO.getTaskCode());
+            if (dppQualityTaskDO == null) {
+                continue;
             }
+            // 原实现的判断写反了：把"未上线"当成"不允许删除"，
+            // 导致任务只要建过 DS 工作流（taskCode/systemJobId 有值）就永远删不掉。
+            // 正确语义：已上线（status=1）才要求先下线。
+            if (StringUtils.equals("1", dppQualityTaskDO.getStatus())) {
+                throw new ServiceException("dpp.error.task.online.delete", "任务已上线，请先下线再删除");
+            }
+            // 清理 DS 工作流属于"尽力而为"：DS 未部署不能让本地删除失败
+            try {
+                if (StringUtils.isNotEmpty(dppQualityTaskDO.getTaskCode())
+                        && !StringUtils.equals("0", dppQualityTaskDO.getTaskCode())) {
+                    dsEtlTaskService.deleteTask(projectCode, dppQualityTaskDO.getTaskCode());
+                }
+            } catch (Exception ignore) {
+                // 忽略：DS 不可用不影响本地数据删除
+            }
+            // 级联删除子表：检测对象 + 校验规则。
+            // 不做的话会留下孤儿数据，导致列表"规则数"偏大而详情查不到规则。
+            dppQualityTaskEvaluateService.remove(Wrappers.lambdaQuery(DppQualityTaskEvaluateDO.class)
+                    .eq(DppQualityTaskEvaluateDO::getTaskId, id));
+            dppQualityTaskObjService.remove(Wrappers.lambdaQuery(DppQualityTaskObjDO.class)
+                    .eq(DppQualityTaskObjDO::getTaskId, id));
         }
         return dppQualityTaskMapper.deleteBatchIds(idList);
     }
@@ -558,9 +573,11 @@ public class DppQualityTaskServiceImpl  extends ServiceImpl<DppQualityTaskMapper
             return error(MessageUtils.messageWithFallback(
                     "dpp.error.task.notfound.refresh", "Task does not exist; refresh and try again"));
         }
-        if (!StringUtils.equals("0",dppQualityTaskDO.getStatus())){
+        // 正向语义：必须先上线（status='1'）才能手动执行。
+        // 原实现写成 status='0'（未上线）才允许，正好反了，导致上线后反而执行不了。
+        if (!StringUtils.equals("1", dppQualityTaskDO.getStatus())) {
             return error(MessageUtils.messageWithFallback(
-                    "dpp.error.task.status.invalid", "The task status is invalid; refresh and try again"));
+                    "dpp.error.task.status.notonline", "任务未上线，请先上线再执行"));
         }
 
         List<HeaderEntity> headers = new ArrayList<>();

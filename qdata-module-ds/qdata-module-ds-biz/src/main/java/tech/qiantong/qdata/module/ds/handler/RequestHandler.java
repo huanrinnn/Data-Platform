@@ -20,6 +20,8 @@ package tech.qiantong.qdata.module.ds.handler;
 
 
 import cn.hutool.core.map.MapUtil;
+import cn.dev33.satoken.oauth2.data.model.ClientTokenModel;
+import cn.dev33.satoken.oauth2.template.SaOAuth2Util;
 import com.alibaba.fastjson.JSON;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.SneakyThrows;
@@ -33,12 +35,15 @@ import tech.qiantong.qdata.common.core.domain.AjaxResult;
 import tech.qiantong.qdata.common.database.core.PageResult;
 import tech.qiantong.qdata.common.utils.IPUtil;
 import tech.qiantong.qdata.common.utils.StringUtils;
+import tech.qiantong.qdata.module.att.api.client.ClientApi;
+import tech.qiantong.qdata.module.att.api.client.dto.AttClientRespDTO;
 import tech.qiantong.qdata.module.ds.annotation.DsCheckClientToken;
 import tech.qiantong.qdata.module.ds.async.AsyncTask;
 import tech.qiantong.qdata.module.ds.dal.dataobject.api.DsApiDO;
 import tech.qiantong.qdata.module.ds.dal.dataobject.apiLog.DsApiLogDO;
 import tech.qiantong.qdata.module.ds.service.api.impl.ApiMappingEngine;
 import tech.qiantong.qdata.module.ds.utils.DataTimeUtil;
+import tech.qiantong.qdata.module.ds.utils.SensitiveResultMasker;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
@@ -62,6 +67,14 @@ public class RequestHandler {
     @Lazy
     @Resource
     private AsyncTask asyncTask;
+
+    @Lazy
+    @Resource
+    private ClientApi clientApi;
+
+    @Lazy
+    @Resource
+    private SensitiveResultMasker sensitiveResultMasker;
 
 //    @Autowired
 //    private DataApiApplyServiceFeign dataApiApplyService;
@@ -115,6 +128,8 @@ public class RequestHandler {
         String caller_url = "";
         String caller_params = "";
         String caller_ip = "";
+        String caller_id = "0";
+        String caller_by = "-";
         Long cat_id = null;
         String cat_code = "";
         try {
@@ -126,6 +141,22 @@ public class RequestHandler {
                 caller_params = JSON.toJSONString(api.getReqParams());
                 caller_url = request.getRequestURI();
                 caller_ip = IPUtil.getIpAddr(request);
+            }
+            // 网关调用归因：用 client_token 反查应用归属人，日志才能在「我的调用」里看到
+            String clientToken = request.getParameter("client_token");
+            if (StringUtils.isNotBlank(clientToken)) {
+                try {
+                    ClientTokenModel clientTokenModel = SaOAuth2Util.checkClientToken(clientToken);
+                    if (clientTokenModel != null && clientTokenModel.getClientId() != null) {
+                        AttClientRespDTO client = clientApi.getClient(Long.valueOf(String.valueOf(clientTokenModel.getClientId())));
+                        if (client != null && client.getCreatorId() != null) {
+                            caller_id = String.valueOf(client.getCreatorId());
+                            caller_by = StringUtils.isNotBlank(client.getCreateBy()) ? client.getCreateBy() : "应用调用";
+                        }
+                    }
+                } catch (Exception ignored) {
+                    // token 解析失败时保留默认调用方，不影响接口执行
+                }
             }
 
             // Serialize the result.
@@ -152,6 +183,8 @@ public class RequestHandler {
             } else {
                 //Execute the request.
                 Object value = apiMappingEngine.execute(api, params);
+                // 网关出口统一脱敏：按结果字段名匹配资产字段分级
+                value = sensitiveResultMasker.mask(value);
                 try {
                     if(StringUtils.isNotEmpty(api.getResDataType())){
                         if(StringUtils.equals("1", api.getResDataType())){//A detail response contains one record.
@@ -201,8 +234,8 @@ public class RequestHandler {
             apiLogDto.setCallerUrl(caller_url);
             apiLogDto.setCallerParams(caller_params);
             apiLogDto.setCallerIp(caller_ip);
-            apiLogDto.setCallerId("0");
-            apiLogDto.setCallerBy("-");
+            apiLogDto.setCallerId(caller_id);
+            apiLogDto.setCallerBy(caller_by);
             apiLogDto.setCatId(cat_id);
             apiLogDto.setCatCode(cat_code);
             log.info("asyncTask.doTask(apiLogDto);");

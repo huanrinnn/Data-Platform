@@ -74,6 +74,9 @@ public class DaAssetColumnPageReqVO extends PageParam {
     @Schema(description = "敏感等级名称", example = "")
     private String sensitiveLevelName;
 
+    @Schema(description = "只看已分级字段", example = "true")
+    private Boolean onlySensitive;
+
     @Schema(description = "关联数据元", example = "")
     private String relDataElmeFlag;
 

@@ -74,6 +74,8 @@ public class DmThemeDomainRespVO implements Serializable {
     @Excel(name = "数仓分层ID")
     @Schema(description = "数仓分层ID", example = "")
     private Long dataLayerId;
+    /** 所属数据域 */
+    private Long dataDomainId;
 
     /** Data warehouse layer name */
     @Excel(name = "数仓分层名称")

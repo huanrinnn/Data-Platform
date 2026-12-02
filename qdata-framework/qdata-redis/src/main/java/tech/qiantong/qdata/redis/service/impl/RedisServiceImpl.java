@@ -68,6 +68,13 @@ public class RedisServiceImpl implements IRedisService {
     }
 
     @Override
+    public boolean setIfAbsent(String key, String value, long timeoutSeconds) {
+        // SET key value NX EX timeout：单条命令保证互斥，避免 get/set 竞态
+        Boolean ok = stringRedisTemplate.opsForValue().setIfAbsent(key, value, timeoutSeconds, TimeUnit.SECONDS);
+        return Boolean.TRUE.equals(ok);
+    }
+
+    @Override
     public void leftPush(String key, String value) {
         stringRedisTemplate.opsForList().leftPush(key, value);
     }

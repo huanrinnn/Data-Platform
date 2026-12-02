@@ -18,6 +18,7 @@
 
 package tech.qiantong.qdata.ai.core.utils;
 
+import com.alibaba.fastjson2.JSONObject;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.deepseek.DeepSeekAssistantMessage;
 
@@ -70,6 +71,41 @@ public class AiUtils {
         }
 
         return remainingContent;
+    }
+
+    /**
+     * Extract a JSON object from a model reply.
+     *
+     * Models frequently wrap the requested JSON in a markdown code fence
+     * (```json ... ```) or add a sentence before/after it. Parsing the raw text
+     * then fails with a syntax error at offset 1. This helper strips the fence
+     * and keeps only the outermost {...} block before parsing.
+     *
+     * @param raw raw model reply
+     * @return parsed object, or null when the reply contains no JSON object
+     */
+    public static JSONObject extractJsonObject(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String text = raw.trim();
+        if (text.startsWith("```")) {
+            int firstLineEnd = text.indexOf('\n');
+            if (firstLineEnd > 0) {
+                text = text.substring(firstLineEnd + 1);
+            }
+            int closingFence = text.lastIndexOf("```");
+            if (closingFence >= 0) {
+                text = text.substring(0, closingFence);
+            }
+            text = text.trim();
+        }
+        int start = text.indexOf('{');
+        int end = text.lastIndexOf('}');
+        if (start < 0 || end <= start) {
+            return null;
+        }
+        return JSONObject.parseObject(text.substring(start, end + 1));
     }
 
     /**

@@ -1,0 +1,50 @@
+{
+  "msg": "操作成功",
+  "code": 200,
+  "data": [
+    {
+      "creatorId": null,
+      "createBy": "吴同",
+      "createTime": "2024-05-06 06:12:18",
+      "updateBy": null,
+      "updateTime": null,
+      "remark": "正常状态",
+      "params": {
+        "@type": "java.util.HashMap"
+      },
+      "dictCode": 6,
+      "dictSort": 1,
+      "dictLabel": "正常",
+      "dictValue": "0",
+      "dictType": "sys_normal_disable",
+      "cssClass": "",
+      "listClass": "primary",
+      "isDefault": "Y",
+      "status": "0",
+      "default": true,
+      "updatorId": null
+    },
+    {
+      "creatorId": null,
+      "createBy": "吴同",
+      "createTime": "2024-05-06 06:12:18",
+      "updateBy": null,
+      "updateTime": null,
+      "remark": "停用状态",
+      "params": {
+        "@type": "java.util.HashMap"
+      },
+      "dictCode": 7,
+      "dictSort": 2,
+      "dictLabel": "停用",
+      "dictValue": "1",
+      "dictType": "sys_normal_disable",
+      "cssClass": "",
+      "listClass": "danger",
+      "isDefault": "N",
+      "status": "0",
+      "default": false,
+      "updatorId": null
+    }
+  ]
+}

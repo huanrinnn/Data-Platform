@@ -23,13 +23,15 @@ public interface McTableLogMapper extends BaseMapperX<McTableLogDO> {
         Set<String> allowedColumns = new HashSet<>(Arrays.asList("id", "create_time", "update_time"));
 
         // Construct dynamic query conditions
-        return selectPage(reqVO, new LambdaQueryWrapperX<McTableLogDO>()
+        LambdaQueryWrapperX<McTableLogDO> wrapper = new LambdaQueryWrapperX<McTableLogDO>()
                 .eqIfPresent(McTableLogDO::getDataType, reqVO.getDataType())
                 .eqIfPresent(McTableLogDO::getTaskId, reqVO.getTaskId())
                 .eqIfPresent(McTableLogDO::getTableId, reqVO.getTableId())
                 .eqIfPresent(McTableLogDO::getVersion, reqVO.getVersion())
                 .eqIfPresent(McTableLogDO::getDbId, reqVO.getDbId())
                 .eqIfPresent(McTableLogDO::getDatasourceId, reqVO.getDatasourceId())
+                .eqIfPresent(McTableLogDO::getProjectId, reqVO.getProjectId())
+                .eqIfPresent(McTableLogDO::getProjectCode, reqVO.getProjectCode())
                 .likeIfPresent(McTableLogDO::getTableName, reqVO.getTableName())
                 .eqIfPresent(McTableLogDO::getTableComment, reqVO.getTableComment())
                 .eqIfPresent(McTableLogDO::getSafetyLevelId, reqVO.getSafetyLevelId())
@@ -47,10 +49,17 @@ public interface McTableLogMapper extends BaseMapperX<McTableLogDO> {
                 .eqIfPresent(McTableLogDO::getUpdateType, reqVO.getUpdateType())
                 .eqIfPresent(McTableLogDO::getUpdateMsg, reqVO.getUpdateMsg())
                 .eqIfPresent(McTableLogDO::getCreateTime, reqVO.getCreateTime())
-                .eqIfPresent(McTableLogDO::getDescription, reqVO.getDescription())
-                // If reqVO.getName() is not empty, add an exact matching condition for name (name = '<name>')
-                // .likeIfPresent(McTableLogDO::getName, reqVO.getName())
-                // Sort by createTime field in descending order
-                .orderBy(reqVO.getOrderByColumn(), reqVO.getIsAsc(), allowedColumns));
+                .eqIfPresent(McTableLogDO::getDescription, reqVO.getDescription());
+        // 变更记录页默认隐藏「仅存储大小变化」的例行记录：
+        // update_type 是逗号分隔的组合值，这里只排除恰好等于 '4' 的行（组合值仍保留）
+        wrapper.and(Boolean.TRUE.equals(reqVO.getExcludeStorageOnly()),
+                nested -> nested.isNull(McTableLogDO::getUpdateType)
+                        .or()
+                        .ne(McTableLogDO::getUpdateType, "4"));
+        // If reqVO.getName() is not empty, add an exact matching condition for name (name = '<name>')
+        // .likeIfPresent(McTableLogDO::getName, reqVO.getName())
+        // Sort by createTime field in descending order
+        wrapper.orderBy(reqVO.getOrderByColumn(), reqVO.getIsAsc(), allowedColumns);
+        return selectPage(reqVO, wrapper);
     }
 }

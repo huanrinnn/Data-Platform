@@ -431,4 +431,12 @@ public class IAttProjectServiceImpl extends ServiceImpl<AttProjectMapper, AttPro
         }
         return null;
     }
+
+    @Override
+    public java.util.List<tech.qiantong.qdata.module.att.api.project.dto.AttProjectRespDTO> getProjectsByUser(Long userId) {
+        java.util.List<AttProjectDO> projects = getCurrentUserList(userId);
+        return tech.qiantong.qdata.common.utils.object.BeanUtils.toBean(
+                projects,
+                tech.qiantong.qdata.module.att.api.project.dto.AttProjectRespDTO.class);
+    }
 }

@@ -63,6 +63,9 @@ import tech.qiantong.qdata.module.att.api.project.IAttProjectApi;
 import tech.qiantong.qdata.module.att.api.project.dto.AttProjectReqDTO;
 import tech.qiantong.qdata.module.att.api.project.dto.AttProjectRespDTO;
 import tech.qiantong.qdata.module.da.api.datasource.dto.DaDatasourceRespDTO;
+import tech.qiantong.qdata.module.da.api.datasource.dto.DaDatasourceProjectRelRespDTO;
+import tech.qiantong.qdata.module.da.api.datasource.dto.DatasourceAlterTableReqDTO;
+import tech.qiantong.qdata.module.da.api.datasource.dto.DatasourceRenameColumnReqDTO;
 import tech.qiantong.qdata.module.da.api.datasource.dto.DatasourceCreaTeTableListReqDTO;
 import tech.qiantong.qdata.module.da.api.datasource.dto.DatasourceCreaTeTableReqDTO;
 import tech.qiantong.qdata.module.da.api.service.asset.IDaDatasourceApiService;
@@ -82,6 +85,7 @@ import tech.qiantong.qdata.module.da.dal.mapper.datasource.DaDatasourceMapper;
 import tech.qiantong.qdata.module.da.service.datasource.IDaDatasourceProjectRelService;
 import tech.qiantong.qdata.module.da.service.datasource.IDaDatasourceService;
 import tech.qiantong.qdata.module.da.service.discovery.*;
+import tech.qiantong.qdata.module.da.service.sensitive.SensitiveMaskService;
 import tech.qiantong.qdata.module.dp.api.model.dto.DpModelColumnReqDTO;
 import tech.qiantong.qdata.module.dp.api.model.dto.DpModelColumnRespDTO;
 import tech.qiantong.qdata.module.dp.api.service.model.IDpModelApiService;
@@ -110,8 +114,27 @@ import java.util.stream.Collectors;
 @Service
 @Transactional(rollbackFor = Exception.class)
 public class DaDatasourceServiceImpl extends ServiceImpl<DaDatasourceMapper, DaDatasourceDO> implements IDaDatasourceService, IDaDatasourceApiService {
+
+    /**
+     * 判定"默认值是 SQL 表达式"的精确形态：
+     * 函数调用（{@code xxx(…)}）、带括号的表达式（{@code (a+b)}）、
+     * 以及不带括号的标准保留字（CURRENT_TIMESTAMP 等）。
+     * 用精确匹配而不是 contains，避免把 'UUID_PENDING' 这类字符串当成表达式。
+     */
+    private static final Pattern EXPRESSION_DEFAULT = Pattern.compile(
+            "^(\\(.*\\)"
+                    + "|[A-Za-z_][A-Za-z0-9_]*\\(.*\\)"
+                    + "|CURRENT_TIMESTAMP(\\(\\d*\\))?"
+                    + "|CURRENT_DATE|CURRENT_TIME"
+                    + "|LOCALTIME(STAMP)?(\\(\\d*\\))?"
+                    + ")$",
+            Pattern.CASE_INSENSITIVE);
+
     @Resource
     private DaDatasourceMapper daDatasourceMapper;
+
+    @Resource
+    private SensitiveMaskService sensitiveMaskService;
 
     @Autowired
     private DataSourceFactory dataSourceFactory;
@@ -315,10 +338,18 @@ public class DaDatasourceServiceImpl extends ServiceImpl<DaDatasourceMapper, DaD
                     datasource.getPort(),
                     datasource.getDatasourceConfig()
             );
-            return clientTest(property);
+            if (!clientTest(property)) {
+                // 必须把失败作为异常返回：HTTP 200 + data=false 会被前端误判为“连接成功”
+                throw new ServiceException("da.error.datasource.test.failed",
+                        "连接失败：请检查库名、账号或密码是否正确（也可勾选“跳过连接校验”先保存为停用状态）");
+            }
+            return true;
+        } catch (ServiceException exception) {
+            throw exception;
         } catch (Exception exception) {
             log.warn("Datasource connection validation failed before creation", exception);
-            return false;
+            throw new ServiceException("da.error.datasource.test.failed",
+                    "连接失败：请检查 IP、端口、库名、账号或密码");
         }
     }
 
@@ -360,12 +391,21 @@ public class DaDatasourceServiceImpl extends ServiceImpl<DaDatasourceMapper, DaD
     }
 
     private void checkDuplicateDatasource(DaDatasourceSaveReqVO datasource) {
+        Set<Long> targetProjectIds = getProjectIds(datasource.getProjectList());
         LambdaQueryWrapper<DaDatasourceDO> nameWrapper = new LambdaQueryWrapper<>();
-        nameWrapper.eq(DaDatasourceDO::getDatasourceName, datasource.getDatasourceName());
+        nameWrapper.eq(DaDatasourceDO::getDatasourceName, datasource.getDatasourceName())
+                .select(DaDatasourceDO::getId);
         excludeCurrentDatasource(nameWrapper, datasource.getId());
-        if (this.count(nameWrapper) > 0) {
-            throw new ServiceException("da.error.datasource.name.duplicate",
-                    "A data source with the same name already exists; change the data source name");
+        List<DaDatasourceDO> sameNameList = this.list(nameWrapper);
+        if (!sameNameList.isEmpty()) {
+            Map<Long, Set<Long>> projectMap = getProjectIdsByDatasource(
+                    sameNameList.stream().map(DaDatasourceDO::getId).collect(Collectors.toList()));
+            for (DaDatasourceDO existing : sameNameList) {
+                if (projectScopeOverlaps(targetProjectIds, projectMap.get(existing.getId()))) {
+                    throw new ServiceException("da.error.datasource.name.duplicate",
+                            "A data source with the same name already exists in the current project; change the data source name");
+                }
+            }
         }
 
         LambdaQueryWrapper<DaDatasourceDO> connectionWrapper = new LambdaQueryWrapper<>();
@@ -374,21 +414,67 @@ public class DaDatasourceServiceImpl extends ServiceImpl<DaDatasourceMapper, DaD
                 .eq(DaDatasourceDO::getPort, datasource.getPort())
                 .select(DaDatasourceDO::getId, DaDatasourceDO::getDatasourceConfig);
         excludeCurrentDatasource(connectionWrapper, datasource.getId());
+        List<DaDatasourceDO> candidates = this.list(connectionWrapper);
+        if (candidates.isEmpty()) {
+            return;
+        }
+        Map<Long, Set<Long>> projectMap = getProjectIdsByDatasource(
+                candidates.stream().map(DaDatasourceDO::getId).collect(Collectors.toList()));
 
         JSONObject targetConfig = JSONUtil.parseObj(datasource.getDatasourceConfig());
         String targetDbName = StrUtil.nullToEmpty(targetConfig.getStr("dbname"));
+        String targetSid = StrUtil.nullToEmpty(targetConfig.getStr("sid"));
         String targetUsername = StrUtil.nullToEmpty(targetConfig.getStr("username"));
-        for (DaDatasourceDO existing : this.list(connectionWrapper)) {
+        for (DaDatasourceDO existing : candidates) {
             if (StrUtil.isBlank(existing.getDatasourceConfig()) || !JSONUtil.isJsonObj(existing.getDatasourceConfig())) {
                 continue;
             }
             JSONObject existingConfig = JSONUtil.parseObj(existing.getDatasourceConfig());
+            // Oracle 等类型用 SID 区分实例；MySQL 用 dbname 区分库
             if (targetDbName.equals(StrUtil.nullToEmpty(existingConfig.getStr("dbname")))
-                    && targetUsername.equals(StrUtil.nullToEmpty(existingConfig.getStr("username")))) {
+                    && targetSid.equals(StrUtil.nullToEmpty(existingConfig.getStr("sid")))
+                    && targetUsername.equals(StrUtil.nullToEmpty(existingConfig.getStr("username")))
+                    && projectScopeOverlaps(targetProjectIds, projectMap.get(existing.getId()))) {
                 throw new ServiceException("da.error.datasource.connection.duplicate",
-                        "A data source with the same connection information already exists");
+                        "A data source with the same connection information already exists in the current project");
             }
         }
+    }
+
+    private Set<Long> getProjectIds(List<DaDatasourceProjectRelDO> projectList) {
+        if (projectList == null || projectList.isEmpty()) {
+            return Collections.emptySet();
+        }
+        return projectList.stream()
+                .map(DaDatasourceProjectRelDO::getProjectId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+    }
+
+    /**
+     * 项目内判重：有关联项目交集才算冲突；任一方没有项目关联时按全局处理（旧数据兜底）。
+     */
+    private Map<Long, Set<Long>> getProjectIdsByDatasource(Collection<Long> datasourceIds) {
+        if (datasourceIds == null || datasourceIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<DaDatasourceProjectRelDO> rels = daDatasourceProjectRelService.list(
+                Wrappers.<DaDatasourceProjectRelDO>lambdaQuery()
+                        .in(DaDatasourceProjectRelDO::getDatasourceId, datasourceIds));
+        Map<Long, Set<Long>> result = new HashMap<>();
+        for (DaDatasourceProjectRelDO rel : rels) {
+            if (rel.getDatasourceId() != null && rel.getProjectId() != null) {
+                result.computeIfAbsent(rel.getDatasourceId(), key -> new HashSet<>()).add(rel.getProjectId());
+            }
+        }
+        return result;
+    }
+
+    private boolean projectScopeOverlaps(Set<Long> target, Set<Long> existing) {
+        if (target.isEmpty() || existing == null || existing.isEmpty()) {
+            return true;
+        }
+        return target.stream().anyMatch(existing::contains);
     }
 
     private void excludeCurrentDatasource(LambdaQueryWrapper<DaDatasourceDO> wrapper, Long datasourceId) {
@@ -782,6 +868,398 @@ public class DaDatasourceServiceImpl extends ServiceImpl<DaDatasourceMapper, DaD
         return this.creaDatasourceTeTable(datasourceCreaTeTableReqDTO);
     }
 
+    @Override
+    public int alterDatasourceAddColumns(DatasourceAlterTableReqDTO datasourceAlterTableReqDTO) {
+        if (datasourceAlterTableReqDTO == null
+                || StringUtils.isEmpty(datasourceAlterTableReqDTO.getTableName())
+                || CollectionUtils.isEmpty(datasourceAlterTableReqDTO.getColumnsList())) {
+            return 0;
+        }
+
+        DbQueryProperty dbQueryProperty = new DbQueryProperty(datasourceAlterTableReqDTO.getDatasourceType(),
+                datasourceAlterTableReqDTO.getIp(), datasourceAlterTableReqDTO.getPort(),
+                datasourceAlterTableReqDTO.getDatasourceConfig());
+        DbQuery dbQuery = dataSourceFactory.createDbQuery(dbQueryProperty);
+        if (!dbQuery.valid()) {
+            throw new DataQueryException("db.error.connection.fail", "Database connection failed");
+        }
+
+        int added = 0;
+        try {
+            // 已存在的列直接跳过，避免 ALTER 报 Duplicate column name
+            List<DbColumn> existsColumns = dbQuery.getTableColumns(
+                    datasourceAlterTableReqDTO.getDbname(), datasourceAlterTableReqDTO.getTableName());
+            Set<String> exists = new HashSet<>();
+            if (existsColumns != null) {
+                for (DbColumn column : existsColumns) {
+                    if (column != null && StringUtils.isNotEmpty(column.getColName())) {
+                        exists.add(column.getColName().toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+
+            for (DbColumn column : datasourceAlterTableReqDTO.getColumnsList()) {
+                if (column == null || StringUtils.isEmpty(column.getColName())) {
+                    continue;
+                }
+                if (exists.contains(column.getColName().toLowerCase(Locale.ROOT))) {
+                    continue;
+                }
+                String sql = String.format("ALTER TABLE %s ADD COLUMN %s %s NULL",
+                        quoteIdentifier(datasourceAlterTableReqDTO.getTableName()),
+                        quoteIdentifier(column.getColName()),
+                        buildAlterColumnType(column));
+                dbQuery.execute(sql);
+                added++;
+            }
+        } finally {
+            dbQuery.close();
+        }
+
+        return added;
+    }
+
+    /**
+     * 修改已有表的列类型（ALTER TABLE ... MODIFY COLUMN）。
+     * 与 addColumns 的区别：这里不改列名、不新增列，只把类型改成与源表一致，
+     * 解决"源 varchar 写入目标 datetime 时脏数据导致整条失败"的问题。
+     */
+    @Override
+    public int alterDatasourceModifyColumnTypes(DatasourceAlterTableReqDTO reqDTO) {
+        if (reqDTO == null
+                || StringUtils.isEmpty(reqDTO.getTableName())
+                || CollectionUtils.isEmpty(reqDTO.getColumnsList())) {
+            return 0;
+        }
+        DbQueryProperty dbQueryProperty = new DbQueryProperty(reqDTO.getDatasourceType(),
+                reqDTO.getIp(), reqDTO.getPort(), reqDTO.getDatasourceConfig());
+        DbQuery dbQuery = dataSourceFactory.createDbQuery(dbQueryProperty);
+        if (!dbQuery.valid()) {
+            throw new DataQueryException("db.error.connection.fail", "Database connection failed");
+        }
+        int changed = 0;
+        try {
+            List<DbColumn> existsColumns = dbQuery.getTableColumns(reqDTO.getDbname(), reqDTO.getTableName());
+            // 保留原列定义要用元数据：名字 → 列信息
+            Map<String, DbColumn> exists = new HashMap<>();
+            if (existsColumns != null) {
+                for (DbColumn column : existsColumns) {
+                    if (column != null && StringUtils.isNotEmpty(column.getColName())) {
+                        exists.put(column.getColName().toLowerCase(Locale.ROOT), column);
+                    }
+                }
+            }
+            for (DbColumn column : reqDTO.getColumnsList()) {
+                if (column == null || StringUtils.isEmpty(column.getColName())) {
+                    continue;
+                }
+                DbColumn original = exists.get(column.getColName().toLowerCase(Locale.ROOT));
+                // 表里没有这一列就跳过（加列走 alterDatasourceAddColumns）
+                if (original == null) {
+                    continue;
+                }
+                // 主键列（MySQL 里自增列必然是主键）不动：MODIFY 会丢掉 AUTO_INCREMENT，
+                // 而且"对齐类型"的诉求本来只针对文本→日期/数值的普通列
+                if (Boolean.TRUE.equals(original.getColKey())) {
+                    log.warn("跳过主键列的类型对齐（避免丢失自增属性）：table={}, column={}",
+                            reqDTO.getTableName(), column.getColName());
+                    continue;
+                }
+                // MODIFY 会整体替换列定义：必须把原列的 可空性 / 默认值 / 注释 一起带上，
+                // 否则"对齐类型"会顺手放松必填约束、丢掉默认值（影响其它写入程序）
+                String sql = String.format("ALTER TABLE %s MODIFY COLUMN %s %s %s%s%s",
+                        quoteIdentifier(reqDTO.getTableName()),
+                        quoteIdentifier(column.getColName()),
+                        buildAlterColumnType(column),
+                        Boolean.FALSE.equals(original.getNullable()) ? "NOT NULL" : "NULL",
+                        buildDefaultClause(original),
+                        buildCommentClause(original));
+                dbQuery.execute(sql);
+                changed++;
+            }
+        } finally {
+            dbQuery.close();
+        }
+        return changed;
+    }
+
+    /**
+     * 默认值子句：保留原列的默认值。
+     *
+     * <p>三个坑必须区分清楚：
+     * <ul>
+     *   <li>元数据里 {@code null} = 该列没有默认值（唯一可以省略的情况）</li>
+     *   <li>{@code ''}（空串）是**合法默认值**，省略会让 NOT NULL DEFAULT '' 的列插入变失败</li>
+     *   <li>{@code 'NULL'} 也可能是字面量字符串默认值，不能当"无默认值"丢掉；
+     *       同理不能 trim()，否则 {@code DEFAULT '  x  '} 会被悄悄改写</li>
+     * </ul>
+     */
+    private String buildDefaultClause(DbColumn column) {
+        String defaultValue = column == null ? null : column.getDataDefault();
+        if (defaultValue == null) {
+            return "";
+        }
+        // 函数型默认值（CURRENT_TIMESTAMP / now() / uuid()）不能再包引号
+        return " DEFAULT " + (isExpressionDefault(defaultValue) ? defaultValue.trim() : quoteLiteral(defaultValue));
+    }
+
+    /** 注释子句（保留原列注释） */
+    private String buildCommentClause(DbColumn column) {
+        String comment = column == null ? null : column.getColComment();
+        if (StringUtils.isEmpty(comment)) {
+            return "";
+        }
+        return " COMMENT " + quoteLiteral(comment);
+    }
+    /**
+     * 列名/表名加反引号，避免与关键字冲突。
+     *
+     * <p>反引号会被双写转义：名称里若带 {@code `} 也无法跳出标识符、改变 DDL 结构；
+     * 控制字符一律拒绝（拼进 SQL 会变成换行注入）。
+     */
+    private String quoteIdentifier(String name) {
+        if (StringUtils.isEmpty(name)) {
+            throw new DataQueryException("db.error.identifier.invalid", "表名/列名不能为空");
+        }
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c == '\0' || c == '\n' || c == '\r' || c == '\u001a') {
+                throw new DataQueryException("db.error.identifier.invalid", "表名/列名包含非法字符");
+            }
+        }
+        return "`" + name.replace("`", "``") + "`";
+    }
+
+    /**
+     * 校验拼进 DDL 的长度/精度数值：只接受整数且在 [min, max] 内，非法值回退默认值。
+     *
+     * <p>这些值来自请求体（前端传的 columnsList），不做校验就是任意 SQL 片段拼接。
+     * 注意长度和小数位数的下限不同：{@code DECIMAL(10,0)} 是合法定义，scale 允许 0。
+     */
+    private String safeNumeric(String value, String fallback, int min, int max) {
+        if (StringUtils.isEmpty(value)) {
+            return fallback;
+        }
+        String trimmed = value.trim();
+        if (!trimmed.matches("\\d{1,6}")) {
+            return fallback;
+        }
+        try {
+            int parsed = Integer.parseInt(trimmed);
+            if (parsed < min || parsed > max) {
+                return fallback;
+            }
+            return String.valueOf(parsed);
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    /** 字符串字面量转义（默认值/注释用） */
+    private String quoteLiteral(String value) {
+        return "'" + (value == null ? "" : value.replace("'", "''")) + "'";
+    }
+
+    /**
+     * 判断默认值是不是函数表达式（CURRENT_TIMESTAMP 这类不能再包一层引号）。
+     */
+    /**
+     * 默认值是不是 SQL 表达式（而不是字符串字面量）。
+     *
+     * <p>必须**精确匹配**已知形态，不能靠"包含某个词"：{@code DEFAULT 'UUID_PENDING'}、
+     * {@code DEFAULT 'CURRENT_TIMESTAMP_BACKUP'} 都是合法字符串，误判成表达式后生成
+     * {@code DEFAULT UUID_PENDING} 会让 ALTER 直接失败。
+     *
+     * <p>MySQL 的 information_schema 只给默认值文本、不给"是不是表达式"的标记，所以这里
+     * 只认：函数调用形态（{@code xxx()}）、带括号的表达式（{@code (a+b)}）、
+     * 以及 CURRENT_TIMESTAMP 这类不带括号的保留字。
+     */
+    private boolean isExpressionDefault(String value) {
+        if (value == null) {
+            return false;
+        }
+        return EXPRESSION_DEFAULT.matcher(value.trim()).matches();
+    }
+
+    /**
+     * 完整列定义（CHANGE COLUMN 回退路径用）：类型 + 可空性 + 默认值 + 注释。
+     *
+     * <p>注意不能用它替代 {@code RENAME COLUMN}：这条语句只带它自己写的属性，
+     * 未带上的（如 AUTO_INCREMENT）会被数据库丢掉，所以正常路径优先走 RENAME。
+     */
+    private String buildColumnDefinition(DbColumn column) {
+        StringBuilder definition = new StringBuilder(buildAlterColumnType(column));
+        definition.append(Boolean.FALSE.equals(column.getNullable()) ? " NOT NULL" : " NULL");
+        // 默认值/注释的保留规则与 MODIFY 路径完全一致（空串默认值也是有效默认值）
+        definition.append(buildDefaultClause(column));
+        definition.append(buildCommentClause(column));
+        return definition.toString();
+    }
+
+    @Override
+    public int alterDatasourceRenameColumns(DatasourceRenameColumnReqDTO datasourceRenameColumnReqDTO) {
+        if (datasourceRenameColumnReqDTO == null
+                || StringUtils.isEmpty(datasourceRenameColumnReqDTO.getTableName())
+                || CollectionUtils.isEmpty(datasourceRenameColumnReqDTO.getRenames())) {
+            return 0;
+        }
+
+        DbQueryProperty dbQueryProperty = new DbQueryProperty(datasourceRenameColumnReqDTO.getDatasourceType(),
+                datasourceRenameColumnReqDTO.getIp(), datasourceRenameColumnReqDTO.getPort(),
+                datasourceRenameColumnReqDTO.getDatasourceConfig());
+        DbQuery dbQuery = dataSourceFactory.createDbQuery(dbQueryProperty);
+        if (!dbQuery.valid()) {
+            throw new DataQueryException("db.error.connection.fail", "Database connection failed");
+        }
+
+        int renamed = 0;
+        try {
+            List<DbColumn> existsColumns = dbQuery.getTableColumns(
+                    datasourceRenameColumnReqDTO.getDbname(), datasourceRenameColumnReqDTO.getTableName());
+            Map<String, DbColumn> exists = new HashMap<>();
+            if (existsColumns != null) {
+                for (DbColumn column : existsColumns) {
+                    if (column != null && StringUtils.isNotEmpty(column.getColName())) {
+                        exists.put(column.getColName().toLowerCase(Locale.ROOT), column);
+                    }
+                }
+            }
+
+            for (DatasourceRenameColumnReqDTO.RenameItem item : datasourceRenameColumnReqDTO.getRenames()) {
+                if (item == null || StringUtils.isEmpty(item.getOldName()) || StringUtils.isEmpty(item.getNewName())) {
+                    continue;
+                }
+                if (StringUtils.equals(item.getOldName(), item.getNewName())) {
+                    continue;
+                }
+                // 旧列必须存在；新列名不能已经存在（否则会 Duplicate column name）
+                DbColumn oldColumn = exists.get(item.getOldName().toLowerCase(Locale.ROOT));
+                if (oldColumn == null || exists.containsKey(item.getNewName().toLowerCase(Locale.ROOT))) {
+                    continue;
+                }
+                // 优先用「只改名」的语法：RENAME COLUMN 保留列的全部属性（自增、默认值、注释、字符集…）。
+                // 早期用 CHANGE COLUMN 重建列定义，只带了类型和可空性，重命名自增主键会丢掉 AUTO_INCREMENT，
+                // 后续插入直接失败。CHANGE COLUMN 仅作为不支持 RENAME 的旧库的兜底。
+                if (!renameColumn(dbQuery, datasourceRenameColumnReqDTO.getTableName(), item.getOldName(),
+                        item.getNewName(), oldColumn)) {
+                    continue;
+                }
+                renamed++;
+            }
+        } finally {
+            dbQuery.close();
+        }
+
+        return renamed;
+    }
+
+    /**
+     * 重命名列，尽量不改动列定义。
+     *
+     * <p>先试 {@code ALTER TABLE t RENAME COLUMN a TO b}（MySQL 8+/DM8/Kingbase/Oracle 都支持，
+     * 只改名字，自增、默认值、注释、字符集全都原样保留）。旧版本 MySQL 不认这条语法，
+     * 再退回 {@code CHANGE COLUMN}，并把能拿到的属性（类型/可空/默认值/注释）都带上。
+     *
+     * @return true 表示已成功改名
+     */
+    private boolean renameColumn(DbQuery dbQuery, String tableName, String oldName, String newName, DbColumn oldColumn) {
+        String renameSql = String.format("ALTER TABLE %s RENAME COLUMN %s TO %s",
+                quoteIdentifier(tableName), quoteIdentifier(oldName), quoteIdentifier(newName));
+        try {
+            dbQuery.execute(renameSql);
+            return true;
+        } catch (Exception e) {
+            log.warn("RENAME COLUMN 不被当前数据库支持，退回 CHANGE COLUMN：table={}, column={}, error={}",
+                    tableName, oldName, e.getMessage());
+        }
+        try {
+            String changeSql = String.format("ALTER TABLE %s CHANGE COLUMN %s %s %s",
+                    quoteIdentifier(tableName), quoteIdentifier(oldName), quoteIdentifier(newName),
+                    buildColumnDefinition(oldColumn));
+            dbQuery.execute(changeSql);
+            return true;
+        } catch (Exception e) {
+            log.error("重命名列失败：table={}, old={}, new={}, error={}", tableName, oldName, newName, e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * 把 DbColumn 的类型描述转成 MySQL 风格的列类型（ADD / MODIFY / CHANGE COLUMN 用）。
+     *
+     * 只覆盖数据加工会用到的常见类型，其余统一按 VARCHAR(255) 兜底。
+     */
+    private String buildAlterColumnType(DbColumn column) {
+        String type = column.getDataType() == null ? "" : column.getDataType().trim().toLowerCase(Locale.ROOT);
+        // 去掉可能带出来的长度/精度部分，如 varchar(32)
+        int parenthesis = type.indexOf('(');
+        if (parenthesis > 0) {
+            type = type.substring(0, parenthesis);
+        }
+        String length = column.getDataLength();
+        String scale = column.getDataScale();
+
+        switch (type) {
+            case "int":
+            case "integer":
+            case "mediumint":
+                return "INT";
+            case "bigint":
+                return "BIGINT";
+            case "smallint":
+                return "SMALLINT";
+            case "tinyint":
+                return "TINYINT";
+            case "float":
+                return "FLOAT";
+            case "double":
+                return "DOUBLE";
+            case "decimal":
+            case "numeric":
+            case "number": {
+                String precision = safeNumeric(length, "18", 1, 65);
+                // 小数位数允许 0（DECIMAL(10,0) 是合法定义），下限与长度不同
+                String s = safeNumeric(scale, "2", 0, 30);
+                // 精度必须大于等于小数位，否则 MySQL 直接报错
+                if (Integer.parseInt(s) > Integer.parseInt(precision)) {
+                    precision = "18";
+                    s = "2";
+                }
+                return "DECIMAL(" + precision + "," + s + ")";
+            }
+            case "date":
+                return "DATE";
+            case "datetime":
+            case "timestamp":
+                return "DATETIME";
+            case "time":
+                return "TIME";
+            case "clob":
+            case "nclob":
+            case "long":
+            case "text":
+            case "longtext":
+            case "mediumtext":
+                return "LONGTEXT";
+            case "blob":
+            case "raw":
+            case "longraw":
+                return "LONGBLOB";
+            case "json":
+                return "JSON";
+            case "varchar":
+            case "varchar2":
+            case "char":
+            case "nvarchar":
+            case "nvarchar2":
+            default: {
+                // VARCHAR 长度同样来自请求体，必须校验：0/空/非法值统一按 255
+                String len = safeNumeric(length, "255", 1, 65535);
+                return "VARCHAR(" + len + ")";
+            }
+        }
+    }
+
 
     @Override
     public boolean creaDatasourceTeTableApi(DbQuery dbQuery, DbQueryProperty dbQueryProperty, DatasourceCreaTeTableReqDTO creaTeTableReqDTO) {
@@ -862,6 +1340,8 @@ public class DaDatasourceServiceImpl extends ServiceImpl<DaDatasourceMapper, DaD
         // In the paging array: paging[0] is offset, paging[1] is pageSize
         tech.qiantong.qdata.common.database.core.PageResult<Map<String, Object>> mapPageResult = dbQuery.queryByPage(sqlText, paging[0], paging[1]);
         dbQuery.close();
+        // 查询出口也按敏感等级脱敏，避免绕过资产详情直接查原文
+        mapPageResult.setData(sensitiveMaskService.maskByColumnNames(mapPageResult.getData()));
         return mapPageResult;
     }
 
@@ -876,6 +1356,8 @@ public class DaDatasourceServiceImpl extends ServiceImpl<DaDatasourceMapper, DaD
         List<Map<String, Object>> dataList = result.getData();
         // Remove the ROW_ID field from each record
         dataList.forEach(map -> map.remove("ROW_ID"));
+        // 导出与页面查询同源脱敏
+        dataList = sensitiveMaskService.maskByColumnNames(dataList);
             String schemeName = "Export-Page-" + paging[2] + "-Data-" + IdUtil.simpleUUID();
         exportByList(response, dataList, schemeName);
     }
@@ -1256,6 +1738,17 @@ public class DaDatasourceServiceImpl extends ServiceImpl<DaDatasourceMapper, DaD
     public List<DaDatasourceRespDTO> getDatabaseListByIds(List<Long> ids) {
         List<DaDatasourceDO> daDatasourceDOS = daDatasourceMapper.selectBatchIds(ids);
         return BeanUtils.toBean(daDatasourceDOS, DaDatasourceRespDTO.class);
+    }
+
+    @Override
+    public List<DaDatasourceProjectRelRespDTO> getDatasourceProjects(Long datasourceId) {
+        if (datasourceId == null) {
+            return java.util.Collections.emptyList();
+        }
+        DaDatasourceProjectRelDO query = new DaDatasourceProjectRelDO();
+        query.setDatasourceId(datasourceId);
+        return BeanUtils.toBean(daDatasourceProjectRelService.getDaDatasourceProjectRelList(query),
+                DaDatasourceProjectRelRespDTO.class);
     }
 
     private List<DaDiscoveryTableDO> fetchDiscoveryTableList(DaDiscoveryTaskRespVO daDiscoveryTaskDO, Long daDiscoveryTaskLog) {

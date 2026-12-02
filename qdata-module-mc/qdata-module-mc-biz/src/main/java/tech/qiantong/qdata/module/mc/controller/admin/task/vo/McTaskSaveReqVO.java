@@ -94,4 +94,9 @@ public class McTaskSaveReqVO extends BaseEntity {
     @Schema(description = "所属部门", example = "")
     private Long responsibleDept;
 
+    /** 项目隔离 */
+    private Long projectId;
+
+    private String projectCode;
+
 }

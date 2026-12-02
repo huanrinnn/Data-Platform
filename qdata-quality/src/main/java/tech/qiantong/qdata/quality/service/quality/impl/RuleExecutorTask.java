@@ -52,6 +52,9 @@ import java.util.stream.Collectors;
 
 public class RuleExecutorTask implements Callable<QualityCheckResult> {
 
+    /** 单条规则 SQL 的执行超时（秒）：防止大表统计把执行线程永久挂住 */
+    private static final int RULE_QUERY_TIMEOUT_SECONDS = 600;
+
     private final QualityRuleEntity rule;
     private final String batch;
     private final DbQuery dbQuery;;
@@ -90,6 +93,14 @@ public class RuleExecutorTask implements Callable<QualityCheckResult> {
             // 2. Execute SQL
             try (Connection conn = getConn(rule,dbQuery).getConnection();
                  Statement stmt = conn.createStatement()) {
+
+                // 规则 SQL 打在大表上可能跑很久：不设超时就会一直挂着，
+                // 表现为"任务执行后卡住"，还占着执行锁。给个上限，超时报错按规则失败处理。
+                try {
+                    stmt.setQueryTimeout(RULE_QUERY_TIMEOUT_SECONDS);
+                } catch (Exception ignored) {
+                    // 部分驱动不支持设置查询超时，忽略即可
+                }
 
                 logger.log(MessageUtils.messageEn("quality.log.sql.executing"));
                 // Query the number of exceptions & total number

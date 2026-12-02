@@ -62,7 +62,10 @@ public interface DppQualityLogMapper extends BaseMapperX<DppQualityLogDO> {
 
         MPJLambdaWrapperX<DppQualityLogDO> wrapper = new MPJLambdaWrapperX<>();
         wrapper.selectAll(DppQualityLogDO.class)
-                .innerJoin("DPP_QUALITY_TASK t2 ON t.QUALITY_ID = t2.ID AND t2.DEL_FLAG = '0' AND t2.ASSET_FLAG = '0'")
+                // 原来这里多了 "AND t2.ASSET_FLAG = '0'"，只放行"项目级"任务的日志：
+                // 从资产页编排出来的任务（asset_flag=1）执行后日志一条都查不到，
+                // 连带任务的「最近执行」也恒为 null。这里只保留"任务未删除"这一必要条件。
+                .innerJoin("DPP_QUALITY_TASK t2 ON t.QUALITY_ID = t2.ID AND t2.DEL_FLAG = '0'")
                 .likeIfExists(DppQualityLogDO::getName, reqVO.getName())
                 .eqIfExists(DppQualityLogDO::getSuccessFlag, reqVO.getSuccessFlag())
                 .eqIfExists(DppQualityLogDO::getStartTime, reqVO.getStartTime())
@@ -76,6 +79,10 @@ public interface DppQualityLogMapper extends BaseMapperX<DppQualityLogDO> {
         Boolean isAsc = StringUtils.equals("asc", reqVO.getIsAsc());
         if (StringUtils.isNotBlank(orderByColumn) && allowedColumns.contains(orderByColumn)) {
             wrapper.orderBy(true, Boolean.TRUE.equals(isAsc), orderByColumn);
+        } else {
+            // 默认按"最新执行在前"：原来没有 ORDER BY，分页返回顺序由执行计划决定，
+            // 前端按第一页找"最新一条"时经常找不到刚跑完的记录，看起来就像执行卡住了。
+            wrapper.orderByDesc(DppQualityLogDO::getCreateTime).orderByDesc(DppQualityLogDO::getId);
         }
         return selectPage(reqVO, wrapper);
     }

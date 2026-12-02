@@ -389,4 +389,20 @@
           AND ti.DEL_FLAG = 0
         ORDER BY ni.START_TIME DESC
     </select>
+    <!-- 血缘图里给任务节点补「最近一次实例状态/时间」：按 taskId 取每个任务最新一条实例 -->
+    <select id="getLastTaskInstance" resultMap="DppEtlTaskInstanceResult">
+        SELECT ti.*
+        FROM DPP_ETL_TASK_INSTANCE ti
+                 INNER JOIN (
+            SELECT task_id, MAX(id) AS max_id
+            FROM DPP_ETL_TASK_INSTANCE
+            WHERE del_flag = 0
+              AND task_id IN
+            <foreach collection="taskIdList" item="taskId" open="(" separator="," close=")">
+                #{taskId}
+            </foreach>
+            GROUP BY task_id
+        ) latest ON latest.max_id = ti.id
+        WHERE ti.del_flag = 0
+    </select>
 </mapper>

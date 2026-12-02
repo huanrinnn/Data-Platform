@@ -94,5 +94,9 @@ public class McColumnLogPageReqVO extends PageParam {
     @Schema(description = "描述", example = "")
     private String description;
 
+    /** 项目隔离 */
+    private Long projectId;
+
+    private String projectCode;
 
 }

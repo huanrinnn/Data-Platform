@@ -68,6 +68,7 @@ public class DppEtlTaskInstanceController extends BaseController {
     @Operation(summary = "查询数据集成任务实例列表")
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTaskInstance:list')")
     @GetMapping("/list")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:etl:etltaskinstance:list,dpp:integratioTask:instance:list,dpp:developTask:instance:list,dpp:integratioInstance:list')")
     public CommonResult<PageResult<DppEtlTaskInstanceRespVO>> list(DppEtlTaskInstancePageReqVO dppEtlTaskInstance) {
         if (StringUtils.isNotBlank(dppEtlTaskInstance.getTaskType())) {
             dppEtlTaskInstance.setTaskType("1");// Default offline data integration
@@ -80,6 +81,7 @@ public class DppEtlTaskInstanceController extends BaseController {
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTaskInstance:export')")
     @Log(title = "log.op.title.dpp.task.instance", businessType = BusinessType.EXPORT)
     @PostMapping("/export")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:etl:etltaskinstance:list,dpp:integratioTask:instance:list,dpp:developTask:instance:list,dpp:integratioInstance:list')")
     public void export(HttpServletResponse response, DppEtlTaskInstancePageReqVO exportReqVO) {
         exportReqVO.setPageSize(PageParam.PAGE_SIZE_NONE);
         List<DppEtlTaskInstanceDO> list = (List<DppEtlTaskInstanceDO>) dppEtlTaskInstanceService.getDppEtlTaskInstancePage(exportReqVO).getRows();
@@ -91,6 +93,7 @@ public class DppEtlTaskInstanceController extends BaseController {
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTaskInstance:import')")
     @Log(title = "log.op.title.dpp.task.instance", businessType = BusinessType.IMPORT)
     @PostMapping("/importData")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:etl:etltaskinstance:edit,dpp:integratioTask:edit,dpp:developTask:edit')")
     public AjaxResult importData(MultipartFile file, boolean updateSupport) throws Exception {
         ExcelUtil<DppEtlTaskInstanceRespVO> util = new ExcelUtil<>(DppEtlTaskInstanceRespVO.class);
         List<DppEtlTaskInstanceRespVO> importExcelList = util.importExcel(file.getInputStream());
@@ -102,6 +105,7 @@ public class DppEtlTaskInstanceController extends BaseController {
     @Operation(summary = "获取数据集成任务实例详细信息")
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTaskInstance:query')")
     @GetMapping(value = "/{id}")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:etl:etltaskinstance:list,dpp:integratioTask:instance:list,dpp:developTask:instance:list,dpp:integratioInstance:list')")
     public CommonResult<DppEtlTaskInstanceRespVO> getInfo(@PathVariable("id") Long id) {
         DppEtlTaskInstanceDO dppEtlTaskInstanceDO = dppEtlTaskInstanceService.getDppEtlTaskInstanceById(id);
         return CommonResult.success(BeanUtils.toBean(dppEtlTaskInstanceDO, DppEtlTaskInstanceRespVO.class));
@@ -111,6 +115,7 @@ public class DppEtlTaskInstanceController extends BaseController {
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTaskInstance:add')")
     @Log(title = "log.op.title.dpp.task.instance", businessType = BusinessType.INSERT)
     @PostMapping
+    @PreAuthorize("@ss.hasAnyPermi('dpp:etl:etltaskinstance:edit,dpp:integratioTask:edit,dpp:developTask:edit')")
     public CommonResult<Long> add(@Valid @RequestBody DppEtlTaskInstanceSaveReqVO dppEtlTaskInstance) {
         dppEtlTaskInstance.setCreatorId(getUserId());
         dppEtlTaskInstance.setCreateBy(getNickName());
@@ -122,6 +127,7 @@ public class DppEtlTaskInstanceController extends BaseController {
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTaskInstance:edit')")
     @Log(title = "log.op.title.dpp.task.instance", businessType = BusinessType.UPDATE)
     @PutMapping
+    @PreAuthorize("@ss.hasAnyPermi('dpp:etl:etltaskinstance:edit,dpp:integratioTask:edit,dpp:developTask:edit')")
     public CommonResult<Integer> edit(@Valid @RequestBody DppEtlTaskInstanceSaveReqVO dppEtlTaskInstance) {
         dppEtlTaskInstance.setUpdatorId(getUserId());
         dppEtlTaskInstance.setUpdateBy(getNickName());
@@ -133,36 +139,42 @@ public class DppEtlTaskInstanceController extends BaseController {
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTaskInstance:remove')")
     @Log(title = "log.op.title.dpp.task.instance", businessType = BusinessType.DELETE)
     @DeleteMapping("/{ids}")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:etl:etltaskinstance:edit,dpp:integratioTask:edit,dpp:developTask:edit')")
     public CommonResult<Integer> remove(@PathVariable Long[] ids) {
         return CommonResult.toAjax(dppEtlTaskInstanceService.removeDppEtlTaskInstance(Arrays.asList(ids)));
     }
 
     @Operation(summary = "获取数据集成任务实例列表")
     @GetMapping("/treeList")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:etl:etltaskinstance:list,dpp:integratioTask:instance:list,dpp:developTask:instance:list,dpp:integratioInstance:list')")
     public CommonResult<PageResult<DppEtlTaskInstanceTreeListRespVO>> treeList(DppEtlTaskInstanceTreeListReqVO dppEtlTaskInstance) {
         return CommonResult.success(dppEtlTaskInstanceService.treeList(dppEtlTaskInstance));
     }
 
     @Operation(summary = "获取子任务列表")
     @GetMapping("/subNodeList")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:etl:etltaskinstance:list,dpp:integratioTask:instance:list,dpp:developTask:instance:list,dpp:integratioInstance:list')")
     public CommonResult<List<DppEtlTaskInstanceTreeListRespVO>> subNodelist(@RequestParam Long taskInstanceId, @RequestParam Long nodeInstanceId) {
         return CommonResult.success(dppEtlTaskInstanceService.subNodelist(taskInstanceId, nodeInstanceId));
     }
 
     @Operation(summary = "获取正在运行的实例")
     @GetMapping("/getRunTaskInstance")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:etl:etltaskinstance:list,dpp:integratioTask:instance:list,dpp:developTask:instance:list,dpp:integratioInstance:list')")
     public CommonResult<Long> getRunTaskInstance(@RequestParam Long taskId) {
         return CommonResult.success(dppEtlTaskInstanceService.getRunTaskInstance(taskId));
     }
 
     @Operation(summary = "通过实例id获取日志")
     @GetMapping("/getLogByTaskInstanceId")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:etl:etltaskinstance:list,dpp:integratioTask:instance:list,dpp:developTask:instance:list,dpp:integratioInstance:list')")
     public CommonResult<DppEtlTaskInstanceLogStatusRespDTO> getLogByTaskInstanceId(@RequestParam Long taskInstanceId) {
         return CommonResult.success(dppEtlTaskInstanceService.getLogByTaskInstanceId(taskInstanceId));
     }
 
     @RequestMapping(value = "/downloadLog", method = RequestMethod.POST)
     @Operation(summary = "下载日志文件")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:etl:etltaskinstance:list,dpp:integratioTask:instance:list,dpp:developTask:instance:list,dpp:integratioInstance:list')")
     public void downloadLog(HttpServletResponse response, Long taskInstanceId, String name) {
         try {
             // Get file path
@@ -197,6 +209,7 @@ public class DppEtlTaskInstanceController extends BaseController {
 
     @Operation(summary = "根据任务实例id获取数据集成任务详细信息")
     @GetMapping(value = "/getTaskInfo/{id}")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:etl:etltaskinstance:list,dpp:integratioTask:instance:list,dpp:developTask:instance:list,dpp:integratioInstance:list')")
     public CommonResult<DppEtlTaskUpdateQueryRespVO> getTaskInfo(@PathVariable("id") Long id) {
         return CommonResult.success(dppEtlTaskInstanceService.getTaskInfo(id));
     }

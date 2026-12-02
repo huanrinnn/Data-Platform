@@ -37,6 +37,7 @@ import tech.qiantong.qdata.common.utils.poi.ExcelUtil;
 import tech.qiantong.qdata.module.att.controller.admin.rule.vo.AttCleanRulePageReqVO;
 import tech.qiantong.qdata.module.att.controller.admin.rule.vo.AttCleanRuleRespVO;
 import tech.qiantong.qdata.module.att.controller.admin.rule.vo.AttCleanRuleSaveReqVO;
+import tech.qiantong.qdata.module.att.api.rule.service.IAttCleanRuleApiService;
 import tech.qiantong.qdata.module.att.convert.rule.AttCleanRuleConvert;
 import tech.qiantong.qdata.module.att.dal.dataobject.rule.AttCleanRuleDO;
 import tech.qiantong.qdata.module.att.service.rule.IAttCleanRuleService;
@@ -60,6 +61,42 @@ import java.util.List;
 public class AttCleanRuleController extends BaseController {
     @Resource
     private IAttCleanRuleService attCleanRuleService;
+
+    @Resource
+    private IAttCleanRuleApiService attCleanRuleApiService;
+
+    /**
+     * 编译清洗配方 → SQL 表达式。
+     *
+     * 规则本身只是元数据，处理能力来自 sqlTemplate + 参数：
+     *   LEFT({{column}}, {{maxLen}}) + {column:'phone', maxLen:11} → LEFT(phone, 11)
+     * 多步叠加时，上一步结果作为下一步的 {{column}}。
+     *
+     * 入参示例：
+     * { "column": "phone", "steps": [ {"code":"TRIM_SPACE"},
+     *                                 {"code":"LENGTH_LIMIT","params":{"maxLen":11}} ] }
+     */
+    @Operation(summary = "编译清洗配方为SQL表达式")
+    @PostMapping("/compile")
+    public CommonResult<String> compile(@RequestBody java.util.Map<String, Object> body) {
+        String column = String.valueOf(body.getOrDefault("column", ""));
+        Object stepsObj = body.get("steps");
+        // 注意：column 可以为空 —— 行级规则（按列去重、过期清理）没有"输入列"，
+        // 列名由 steps 里的 params 提供，早期在这里直接返回空串会让行级规则被静默丢弃。
+        if (!(stepsObj instanceof java.util.List)) {
+            return CommonResult.success(column);
+        }
+        // 编译逻辑放在 API 服务里，数据加工执行器执行时复用同一份规则（模板改了立即生效）
+        java.util.List<java.util.Map<String, Object>> steps = new java.util.ArrayList<>();
+        for (Object stepObj : (java.util.List<?>) stepsObj) {
+            if (stepObj instanceof java.util.Map) {
+                @SuppressWarnings("unchecked")
+                java.util.Map<String, Object> step = (java.util.Map<String, Object>) stepObj;
+                steps.add(step);
+            }
+        }
+        return CommonResult.success(attCleanRuleApiService.compileExpression(column, steps));
+    }
 
     @Operation(summary = "查询清洗规则列表")
     @PreAuthorize("@ss.hasPermi('att:cleanRule:list')")

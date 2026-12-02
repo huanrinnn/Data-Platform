@@ -79,6 +79,8 @@ public class DmThemeDomainDO extends BaseEntity {
      * Data Warehouse Layer ID
      */
     private Long dataLayerId;
+    /** 所属数据域：数据域 → 主题域 两级分类 */
+    private Long dataDomainId;
 
     /**
      * Description

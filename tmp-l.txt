@@ -1,0 +1,135 @@
+﻿2026-10-31 01:13:00.176 - ***********************************************************************************************\n2026-10-31 01:13:00.176 - ********************************* Initialize DataX task context *******************************\n2026-10-31 01:13:00.176 - ***********************************************************************************************\n2026-10-31 01:13:00.176 - Begin to initialize task\n2026-10-31 01:13:00.176 - Set task startTime: 1793380380104\n2026-10-31 01:13:00.176 - Set task appId: 29_1793380380104398\n2026-10-31 01:13:00.291 - DataX JSON: {"job":{"content":[{"reader":{"parameter":{"password":"123456","column":["event_id","device_code","customer_id","event_type","event_time","temperature","battery_pct","longitude","latitude","raw_payload"],"connection":[{"jdbcUrl":["jdbc:mysql://127.0.0.1:3307/qdata_virtual_app?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=GMT%2B8"],"table":["app_device_events"]}],"batchSize":null,"username":"root"},"name":"rdbmsreader"},"writer":{"parameter":{"selectedColumns":[],"password":"o5KjnPYxswsiURZHCPwd","column":["event_id","device_code","customer_id","event_type","event_time","temperature","battery_pct","longitude","latitude","raw_payload"],"connection":[{"jdbcUrl":"jdbc:mysql://127.0.0.1:3306/qdata_platform_ods?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=GMT%2B8","table":["ods_app_device_events"]}],"writeMode":"replace","batchSize":null,"username":"root"},"name":"rdbmswriter"}}],"setting":{"speed":{"channel":1}}}}\n2026-10-31 01:13:00.291 - ********************************* Execute DataX task instance ********* ***********************\n2026-10-31 01:13:00.291 - Start executing DataX job\n2026-10-31 01:13:00.291 - DataX execution timing: delay=0 minutes, retryTimes=0, retryInterval=0 minutes\n2026-10-31 01:13:00.291 - Start DataX execution attempt 1/1\n2026-10-31 01:13:01.366 - DataX exitCode: 1\n2026-10-31 01:13:01.366 - DataX output:
+\nDataX (DATAX-OPENSOURCE-3.0), From Alibaba !
+\nCopyright (C) 2010-2017, Alibaba Group. All Rights Reserved.
+\n
+\n
+\n2026-10-31 01:13:00.948 [main] INFO  MessageSource - JVM TimeZone: GMT+08:00, Locale: zh_CN
+\n2026-10-31 01:13:00.949 [main] INFO  MessageSource - use Locale: zh_CN timeZone: sun.util.calendar.ZoneInfo[id="GMT+08:00",offset=28800000,dstSavings=0,useDaylight=false,transitions=0,lastRule=null]
+\n2026-10-31 01:13:00.972 [main] INFO  VMInfo - VMInfo# operatingSystem class => com.sun.management.internal.OperatingSystemImpl
+\n2026-10-31 01:13:00.976 [main] INFO  Engine - the machine info  => 
+\n
+\n\tosInfo:\tWindows 11 amd64 10.0
+\n\tjvmInfo:\tEclipse Adoptium 17 17.0.17+10
+\n\tcpu num:\t22
+\n
+\n\ttotalPhysicalMemory:\t-0.00G
+\n\tfreePhysicalMemory:\t-0.00G
+\n\tmaxFileDescriptorCount:\t-1
+\n\tcurrentOpenFileDescriptorCount:\t-1
+\n
+\n\tGC Names\t[G1 Young Generation, G1 Old Generation]
+\n
+\n\tMEMORY_NAME                    | allocation_size                | init_size                      
+\n\tCodeHeap 'profiled nmethods'   | 116.31MB                       | 2.44MB                         
+\n\tG1 Old Gen                     | 1,024.00MB                     | 970.00MB                       
+\n\tG1 Survivor Space              | -0.00MB                        | 0.00MB                         
+\n\tCodeHeap 'non-profiled nmethods' | 116.38MB                       | 2.44MB                         
+\n\tCompressed Class Space         | 1,024.00MB                     | 0.00MB                         
+\n\tMetaspace                      | -0.00MB                        | 0.00MB                         
+\n\tG1 Eden Space                  | -0.00MB                        | 54.00MB                        
+\n\tCodeHeap 'non-nmethods'        | 7.31MB                         | 2.44MB                         
+\n
+\n
+\n2026-10-31 01:13:00.984 [main] INFO  Engine - 
+\n{
+\n\t"content":[
+\n\t\t{
+\n\t\t\t"reader":{
+\n\t\t\t\t"parameter":{
+\n\t\t\t\t\t"password":"******",
+\n\t\t\t\t\t"column":[
+\n\t\t\t\t\t\t"event_id",
+\n\t\t\t\t\t\t"device_code",
+\n\t\t\t\t\t\t"customer_id",
+\n\t\t\t\t\t\t"event_type",
+\n\t\t\t\t\t\t"event_time",
+\n\t\t\t\t\t\t"temperature",
+\n\t\t\t\t\t\t"battery_pct",
+\n\t\t\t\t\t\t"longitude",
+\n\t\t\t\t\t\t"latitude",
+\n\t\t\t\t\t\t"raw_payload"
+\n\t\t\t\t\t],
+\n\t\t\t\t\t"connection":[
+\n\t\t\t\t\t\t{
+\n\t\t\t\t\t\t\t"jdbcUrl":[
+\n\t\t\t\t\t\t\t\t"jdbc:mysql://127.0.0.1:3307/qdata_virtual_app?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=GMT%2B8"
+\n\t\t\t\t\t\t\t],
+\n\t\t\t\t\t\t\t"table":[
+\n\t\t\t\t\t\t\t\t"app_device_events"
+\n\t\t\t\t\t\t\t]
+\n\t\t\t\t\t\t}
+\n\t\t\t\t\t],
+\n\t\t\t\t\t"username":"root"
+\n\t\t\t\t},
+\n\t\t\t\t"name":"rdbmsreader"
+\n\t\t\t},
+\n\t\t\t"writer":{
+\n\t\t\t\t"parameter":{
+\n\t\t\t\t\t"selectedColumns":[
+\n\t\t\t\t\t\t
+\n\t\t\t\t\t],
+\n\t\t\t\t\t"password":"********************",
+\n\t\t\t\t\t"column":[
+\n\t\t\t\t\t\t"event_id",
+\n\t\t\t\t\t\t"device_code",
+\n\t\t\t\t\t\t"customer_id",
+\n\t\t\t\t\t\t"event_type",
+\n\t\t\t\t\t\t"event_time",
+\n\t\t\t\t\t\t"temperature",
+\n\t\t\t\t\t\t"battery_pct",
+\n\t\t\t\t\t\t"longitude",
+\n\t\t\t\t\t\t"latitude",
+\n\t\t\t\t\t\t"raw_payload"
+\n\t\t\t\t\t],
+\n\t\t\t\t\t"connection":[
+\n\t\t\t\t\t\t{
+\n\t\t\t\t\t\t\t"jdbcUrl":"jdbc:mysql://127.0.0.1:3306/qdata_platform_ods?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=GMT%2B8",
+\n\t\t\t\t\t\t\t"table":[
+\n\t\t\t\t\t\t\t\t"ods_app_device_events"
+\n\t\t\t\t\t\t\t]
+\n\t\t\t\t\t\t}
+\n\t\t\t\t\t],
+\n\t\t\t\t\t"writeMode":"replace",
+\n\t\t\t\t\t"username":"root"
+\n\t\t\t\t},
+\n\t\t\t\t"name":"rdbmswriter"
+\n\t\t\t}
+\n\t\t}
+\n\t],
+\n\t"setting":{
+\n\t\t"speed":{
+\n\t\t\t"channel":1
+\n\t\t}
+\n\t}
+\n}
+\n
+\n2026-10-31 01:13:00.993 [main] INFO  PerfTrace - PerfTrace traceId=job_-1, isEnable=false
+\n2026-10-31 01:13:00.993 [main] INFO  JobContainer - DataX jobContainer starts job.
+\n2026-10-31 01:13:00.994 [main] INFO  JobContainer - Set jobId = 0
+\n2026-10-31 01:13:01.258 [job-0] INFO  OriginalConfPretreatmentUtil - Available jdbcUrl:jdbc:mysql://127.0.0.1:3307/qdata_virtual_app?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=GMT%2B8.
+\n2026-10-31 01:13:01.281 [job-0] INFO  OriginalConfPretreatmentUtil - table:[app_device_events] has columns:[event_id,device_code,customer_id,event_type,event_time,temperature,battery_pct,longitude,latitude,raw_payload].
+\n2026-10-31 01:13:01.295 [job-0] ERROR JobContainer - Exception when job run
+\ncom.alibaba.datax.common.exception.DataXException: Code:[DBUtilErrorCode-00], Description:[您的配置错误.].  - 写入模式(writeMode)配置有误. 因为不支持配置参数项 writeMode: replace, 仅使用insert sql 插入数据. 请检查您的配置并作出修改.
+\n\tat com.alibaba.datax.common.exception.DataXException.asDataXException(DataXException.java:30) ~[datax-common-0.0.1-SNAPSHOT.jar:na]
+\n\tat com.alibaba.datax.plugin.reader.rdbmswriter.RdbmsWriter$Job.init(RdbmsWriter.java:33) ~[rdbmswriter-0.0.1-SNAPSHOT.jar:na]
+\n\tat com.alibaba.datax.core.job.JobContainer.initJobWriter(JobContainer.java:704) ~[datax-core-0.0.1-SNAPSHOT.jar:na]
+\n\tat com.alibaba.datax.core.job.JobContainer.init(JobContainer.java:304) ~[datax-core-0.0.1-SNAPSHOT.jar:na]
+\n\tat com.alibaba.datax.core.job.JobContainer.start(JobContainer.java:113) ~[datax-core-0.0.1-SNAPSHOT.jar:na]
+\n\tat com.alibaba.datax.core.Engine.start(Engine.java:86) ~[datax-core-0.0.1-SNAPSHOT.jar:na]
+\n\tat com.alibaba.datax.core.Engine.entry(Engine.java:168) ~[datax-core-0.0.1-SNAPSHOT.jar:na]
+\n\tat com.alibaba.datax.core.Engine.main(Engine.java:201) ~[datax-core-0.0.1-SNAPSHOT.jar:na]
+\n2026-10-31 01:13:01.299 [job-0] INFO  StandAloneJobContainerCommunicator - Total 0 records, 0 bytes | Speed 0B/s, 0 records/s | Error 0 records, 0 bytes |  All Task WaitWriterTime 0.000s |  All Task WaitReaderTime 0.000s | Percentage 0.00%
+\n2026-10-31 01:13:01.301 [job-0] ERROR Engine - 
+\n
+\n经DataX智能分析,该任务最可能的错误原因是:
+\ncom.alibaba.datax.common.exception.DataXException: Code:[DBUtilErrorCode-00], Description:[您的配置错误.].  - 写入模式(writeMode)配置有误. 因为不支持配置参数项 writeMode: replace, 仅使用insert sql 插入数据. 请检查您的配置并作出修改.
+\n\tat com.alibaba.datax.common.exception.DataXException.asDataXException(DataXException.java:30)
+\n\tat com.alibaba.datax.plugin.reader.rdbmswriter.RdbmsWriter$Job.init(RdbmsWriter.java:33)
+\n\tat com.alibaba.datax.core.job.JobContainer.initJobWriter(JobContainer.java:704)
+\n\tat com.alibaba.datax.core.job.JobContainer.init(JobContainer.java:304)
+\n\tat com.alibaba.datax.core.job.JobContainer.start(JobContainer.java:113)
+\n\tat com.alibaba.datax.core.Engine.start(Engine.java:86)
+\n\tat com.alibaba.datax.core.Engine.entry(Engine.java:168)
+\n\tat com.alibaba.datax.core.Engine.main(Engine.java:201)
+\n
+\n\n2026-10-31 01:13:01.366 - DataX execution failed after 1 attempt(s)\n2026-10-31 01:13:01.437 - DataX task execution failed: "DataX task execution failed with exit code {0}"\n2026-10-31 01:13:01.437 - DataX task execution finished, duration: 1 seconds

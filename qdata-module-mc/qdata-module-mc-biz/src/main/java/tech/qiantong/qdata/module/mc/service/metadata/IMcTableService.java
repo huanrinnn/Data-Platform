@@ -54,6 +54,12 @@ public interface IMcTableService extends IService<McTableDO> {
      */
     int removeMcTable(Collection<Long> idList);
 
+    /** 源表已删除：把已发布的元数据标记为失效（status=2），保留记录可追溯 */
+    int markInvalid(Collection<Long> idList, String reason);
+
+    /** 源表恢复：把失效的元数据改回待发布（status=0） */
+    int markRestored(Long id, String remark);
+
     /**
      * Get metadata information details
      *
@@ -93,4 +99,12 @@ public interface IMcTableService extends IService<McTableDO> {
      * @return
      */
     Integer toggle(Long id, String status);
+
+    /**
+     * 元数据发布：把选中的元数据表落成数据资产。
+     *
+     * @param ids 元数据表 id 集合
+     * @return created / updated / skipped 各自数量
+     */
+    java.util.Map<String, Object> publishToAsset(java.util.Collection<Long> ids);
 }

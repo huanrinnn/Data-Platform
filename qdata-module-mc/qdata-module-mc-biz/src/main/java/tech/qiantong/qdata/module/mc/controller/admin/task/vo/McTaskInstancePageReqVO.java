@@ -96,4 +96,9 @@ public class McTaskInstancePageReqVO extends PageParam {
     private Date createTimeEnd;
 
     private Long datasourceId;
+
+    /** 项目隔离 */
+    private Long projectId;
+
+    private String projectCode;
 }

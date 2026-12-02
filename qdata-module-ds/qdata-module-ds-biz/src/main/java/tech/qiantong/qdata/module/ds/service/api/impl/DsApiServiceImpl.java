@@ -77,6 +77,7 @@ import tech.qiantong.qdata.module.ds.dal.dataobject.dto.ResParam;
 import tech.qiantong.qdata.module.ds.dal.mapper.api.DsApiMapper;
 import tech.qiantong.qdata.module.ds.service.api.IDsApiService;
 import tech.qiantong.qdata.module.ds.utils.JsonUtil;
+import tech.qiantong.qdata.module.ds.utils.SensitiveResultMasker;
 import tech.qiantong.qdata.module.ds.utils.SqlBuilderUtil;
 import tech.qiantong.qdata.mybatis.core.query.LambdaQueryWrapperX;
 
@@ -112,6 +113,9 @@ public class DsApiServiceImpl extends ServiceImpl<DsApiMapper, DsApiDO> implemen
     private IDaApiOutService iDaApiOutService;
     @Resource
     private IDaAssetGisOutService iDaAssetGisOutService;
+
+    @Resource
+    private SensitiveResultMasker sensitiveResultMasker;
 
     @Override
     public void releaseDataApi(String id, Long updateId, String updateBy) {
@@ -234,6 +238,35 @@ public class DsApiServiceImpl extends ServiceImpl<DsApiMapper, DsApiDO> implemen
         DsApiDO apiDO = shareCode(dataApi);
         dataApiDaoInsert(apiDO);
         return AjaxResult.success();
+    }
+
+    /**
+     * 普通用户试用：只允许执行「已发布」API 自己的 SQL，参数由前端传入。
+     * 与 serviceTesting 的区别是 SQL 从库里取，客户端不能伪造任意 SQL。
+     */
+    @Override
+    public Object trialApi(Long id, Map<String, Object> params) {
+        DsApiDO api = dsApiMapper.selectById(id);
+        if (api == null || !"1".equals(api.getStatus())) {
+            throw new ServiceException("ds.error.api.notfound", "API 不存在或尚未发布");
+        }
+        ExecuteConfig config = JSONObject.parseObject(api.getConfigJson(), ExecuteConfig.class);
+        if (config == null || StringUtils.isBlank(config.getSqlText())) {
+            throw new ServiceException("ds.error.api.config", "API 未配置可执行的 SQL");
+        }
+        DsApiDO request = new DsApiDO();
+        request.setId(api.getId());
+        request.setConfigJson(api.getConfigJson());
+        request.setReqParams(api.getReqParams());
+        request.setResParams(api.getResParams());
+        request.setResDataType(api.getResDataType());
+        request.setApiServiceType(api.getApiServiceType());
+        request.setTransmitType(api.getTransmitType());
+        request.setResParamsList();
+        request.setExecuteConfig(config);
+        request.setParams(params == null ? new HashMap<>() : params);
+        // 普通用户试用出口按敏感等级脱敏；管理端 serviceTesting 保留原文用于排障
+        return sensitiveResultMasker.mask(serviceTesting(request));
     }
 
     /**

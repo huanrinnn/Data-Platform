@@ -47,4 +47,15 @@ public interface IAttProjectApi {
      * @return paginated project list
      */
     PageResult<AttProjectRespDTO> getAttProjectPage(AttProjectReqDTO pageReqVO);
+
+    /**
+     * 查询指定用户能访问的项目列表（超级管理员返回全部）。
+     *
+     * <p>用于跨模块做"数据归属"鉴权：例如数据开发任务只允许操作自己项目的任务，
+     * 不能凭 taskId 直接删别的项目的任务。
+     *
+     * @param userId 用户 id
+     * @return 该用户可见的项目列表
+     */
+    java.util.List<AttProjectRespDTO> getProjectsByUser(Long userId);
 }

@@ -112,6 +112,13 @@ public interface IDppEtlTaskService extends IService<DppEtlTaskDO> {
 
     Map<String, Object> releaseTaskCrontab(DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO);
 
+    /**
+     * 只修改任务的写入方式（追加 / 全量覆盖 / 按主键更新）。
+     *
+     * 用于列表页「快速设置」：直接定位写节点、只改 writeModeType，避免用户重填整个任务配置。
+     */
+    void updateWriteMode(Long taskId, String writeModeType);
+
     DppEtlTaskUpdateQueryRespVO getuUpdateQueryInfo(Long id);
 
     /**

@@ -115,4 +115,9 @@ public class McTaskInstanceDO extends BaseEntity {
      */
     @TableField(exist = false)
     private String datasourceType;
+
+    /** 项目隔离：跟随采集任务 */
+    private Long projectId;
+
+    private String projectCode;
 }

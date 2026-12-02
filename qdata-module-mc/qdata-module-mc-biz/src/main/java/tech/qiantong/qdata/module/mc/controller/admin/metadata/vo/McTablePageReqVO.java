@@ -123,4 +123,9 @@ public class McTablePageReqVO extends PageParam {
     @Schema(description = "不展示的数据，多个一逗号拼接", example = "0")
     private String hideTableIds;
 
+    /** 项目隔离 */
+    private Long projectId;
+
+    private String projectCode;
+
 }

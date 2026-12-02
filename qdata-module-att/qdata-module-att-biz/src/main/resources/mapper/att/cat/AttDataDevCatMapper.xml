@@ -41,7 +41,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectAttDataDevCatVo">
-        select ID, NAME, PARENT_ID, SORT_ORDER, DESCRIPTION, CODE, VALID_FLAG, DEL_FLAG, CREATE_BY, CREATOR_ID, CREATE_TIME, UPDATE_BY, UPDATER_ID, UPDATE_TIME, REMARK from ATT_DATA_DEV_CAT
+        select ID, NAME, PARENT_ID, SORT_ORDER, DESCRIPTION, CODE, VALID_FLAG, DEL_FLAG, CREATE_BY, CREATOR_ID, CREATE_TIME, UPDATE_BY, UPDATER_ID, UPDATE_TIME, REMARK from ATT_TASK_CAT
     </sql>
 
     <select id="selectAttDataDevCatList" parameterType="AttDataDevCatDO" resultMap="AttDataDevCatResult">
@@ -62,7 +62,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <insert id="insertAttDataDevCat" parameterType="AttDataDevCatDO">
-        insert into ATT_DATA_DEV_CAT
+        insert into ATT_TASK_CAT
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="id != null">ID,</if>
             <if test="name != null">NAME,</if>
@@ -100,7 +100,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </insert>
 
     <update id="updateAttDataDevCat" parameterType="AttDataDevCatDO">
-        update ATT_DATA_DEV_CAT
+        update ATT_TASK_CAT
         <trim prefix="SET" suffixOverrides=",">
             <if test="name != null">NAME = #{name},</if>
             <if test="parentId != null">PARENT_ID = #{parentId},</if>
@@ -121,11 +121,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </update>
 
     <delete id="deleteAttDataDevCatById" parameterType="Long">
-        delete from ATT_DATA_DEV_CAT where ID = #{id}
+        delete from ATT_TASK_CAT where ID = #{id}
     </delete>
 
     <delete id="deleteAttDataDevCatByIds" parameterType="String">
-        delete from ATT_DATA_DEV_CAT where ID in
+        delete from ATT_TASK_CAT where ID in
         <foreach item="id" collection="array" open="(" separator="," close=")">
             #{id}
         </foreach>

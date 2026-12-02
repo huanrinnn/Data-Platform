@@ -160,4 +160,9 @@ public class McTableSaveReqVO extends BaseEntity {
      */
     @Schema(description = "数据更新时间", example = "")
     private Date dataUpdateTime;
+
+    /** 项目隔离 */
+    private Long projectId;
+
+    private String projectCode;
 }

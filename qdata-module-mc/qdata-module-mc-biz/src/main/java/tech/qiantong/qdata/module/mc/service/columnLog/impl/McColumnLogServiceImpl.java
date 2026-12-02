@@ -11,7 +11,9 @@ import tech.qiantong.qdata.module.mc.controller.admin.columnLog.vo.McColumnLogPa
 import tech.qiantong.qdata.module.mc.controller.admin.columnLog.vo.McColumnLogSaveReqVO;
 import tech.qiantong.qdata.module.mc.dal.dataobject.columnLog.McColumnLogDO;
 import tech.qiantong.qdata.module.mc.dal.dataobject.metadata.McColumnDO;
+import tech.qiantong.qdata.module.mc.dal.dataobject.tableLog.McTableLogDO;
 import tech.qiantong.qdata.module.mc.dal.mapper.columnLog.McColumnLogMapper;
+import tech.qiantong.qdata.module.mc.dal.mapper.tableLog.McTableLogMapper;
 import tech.qiantong.qdata.module.mc.service.columnLog.IMcColumnLogService;
 
 import javax.annotation.Resource;
@@ -35,6 +37,8 @@ public class McColumnLogServiceImpl  extends ServiceImpl<McColumnLogMapper,McCol
     private final McColumnLogMapper mapper;
     @Resource
     private McColumnLogMapper mcColumnLogMapper;
+    @Resource
+    private McTableLogMapper mcTableLogMapper;
 
 
     @Override
@@ -98,6 +102,13 @@ public class McColumnLogServiceImpl  extends ServiceImpl<McColumnLogMapper,McCol
             McColumnLogDO columnDO = BeanUtils.toBean(mcColumnSaveReqVO, McColumnLogDO.class);
             columnDO.setColumnId(mcColumnSaveReqVO.getId());
             columnDO.setTableId(mcColumnSaveReqVO.getMcTableLogId());
+            if (mcColumnSaveReqVO.getMcTableLogId() != null) {
+                McTableLogDO tableLog = mcTableLogMapper.selectById(mcColumnSaveReqVO.getMcTableLogId());
+                if (tableLog != null) {
+                    columnDO.setProjectId(tableLog.getProjectId());
+                    columnDO.setProjectCode(tableLog.getProjectCode());
+                }
+            }
             columnDO.setId(null);
             result.add(columnDO);
         }

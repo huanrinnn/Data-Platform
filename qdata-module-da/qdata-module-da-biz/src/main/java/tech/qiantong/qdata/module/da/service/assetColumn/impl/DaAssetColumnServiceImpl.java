@@ -19,6 +19,7 @@
 package tech.qiantong.qdata.module.da.service.assetColumn.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.github.yulichang.wrapper.MPJLambdaWrapper;
 import lombok.extern.slf4j.Slf4j;
@@ -98,10 +99,19 @@ public class DaAssetColumnServiceImpl extends ServiceImpl<DaAssetColumnMapper, D
 
     @Override
     public PageResult<DaAssetColumnDO> getDaAssetColumnPage(DaAssetColumnPageReqVO pageReqVO) {
-        if (StringUtils.isEmpty(pageReqVO.getAssetId())) {
+        boolean scopedToAsset = StringUtils.isNotEmpty(pageReqVO.getAssetId());
+        // 数据安全要跨资产看「已分级字段」：带安全过滤条件时允许不传 assetId，
+        // 其余情况仍要求按资产取（避免误拉全库字段）。
+        if (!scopedToAsset
+                && StringUtils.isBlank(pageReqVO.getSensitiveLevelId())
+                && !Boolean.TRUE.equals(pageReqVO.getOnlySensitive())) {
             return PageResult.empty();
         }
         PageResult<DaAssetColumnDO> daAssetColumnDOPageResult = daAssetColumnMapper.selectPage(pageReqVO);
+        if (!scopedToAsset) {
+            // 跨资产的敏感字段清单不做数据元名称补全（数据元接口按资产维度查询）
+            return daAssetColumnDOPageResult;
+        }
         Set<Long> ids = new HashSet<>();
         List<?> rows = daAssetColumnDOPageResult.getRows();
         for (Object row : rows) {
@@ -158,6 +168,15 @@ public class DaAssetColumnServiceImpl extends ServiceImpl<DaAssetColumnMapper, D
         }
         // Update data asset column
         return daAssetColumnMapper.updateDaAssetColumn(updateObj);
+    }
+
+    @Override
+    public int updateSensitiveLevel(Long id, String sensitiveLevelId) {
+        // 显式 set：取消分级时要把 sensitive_level_id 写成 null（updateById 会忽略 null 字段）
+        return daAssetColumnMapper.update(null, Wrappers.<DaAssetColumnDO>lambdaUpdate()
+                .eq(DaAssetColumnDO::getId, id)
+                .set(DaAssetColumnDO::getSensitiveLevelId, StringUtils.isBlank(sensitiveLevelId) ? null : sensitiveLevelId)
+                .set(DaAssetColumnDO::getUpdateTime, new Date()));
     }
 
     @Override

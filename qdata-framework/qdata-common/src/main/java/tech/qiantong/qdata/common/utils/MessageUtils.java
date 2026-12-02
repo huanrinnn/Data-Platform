@@ -188,7 +188,21 @@ public class MessageUtils
             return Locale.US;
         }
 
-        HttpServletRequest request = attributes.getRequest();
+        // NOTE: this class is compiled against the servlet API of Spring Boot 2 (javax),
+        // but the same artifact is also consumed by qdata-ai, which runs on Spring Boot 3
+        // (jakarta). There `ServletRequestAttributes.getRequest()` returns a jakarta type,
+        // so this javax-compiled call fails to link with NoSuchMethodError. Catching
+        // Throwable keeps Spring 5 behaviour unchanged and degrades to the same default
+        // that is used when no Accept-Language header is present.
+        HttpServletRequest request;
+        try
+        {
+            request = attributes.getRequest();
+        }
+        catch (Throwable linkError)
+        {
+            return Locale.US;
+        }
         if (request == null || StringUtils.isEmpty(request.getHeader("Accept-Language")))
         {
             return Locale.US;

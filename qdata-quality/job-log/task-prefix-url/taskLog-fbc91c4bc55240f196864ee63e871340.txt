@@ -1,0 +1,224 @@
+  2026-11-01 15:25:53Task execution started
+  2026-11-01 15:25:53Quality task - query triggered quality task info: DppQualityTaskRespVO(id=22, taskName=ODS-顾客_ods_app_customers_20260830220717, catCode=-1, contact=超级管理员, contactId=, contactNumber=15888888888, status=1, description=, priority=medium, workerGroup=default, retryTimes=0, retryInterval=0, delayTime=0, validFlag=true, delFlag=false, strategy=PARALLEL, cycle=0 0 0 1 1 ? 2099, createBy=超级管理员, creatorId=1, createTime=Sun Aug 30 22:07:23 CST 2026, updateBy=吴同, updaterId=null, updateTime=Sat Oct 31 20:20:23 CST 2026, assetFlag=1, assetId=57, dppQualityTaskObjSaveReqVO=null, dppQualityTaskEvaluateRespVOS=null, taskObjNum=null, taskEvaluateNum=null, lastExecuteTime=null)
+  2026-11-01 15:25:53Quality task - generated batch number: 20261101152553
+  2026-11-01 15:25:53Quality task - created task log, first create log then execute: 835
+  2026-11-01 15:25:53Quality task - start querying datasource list
+  2026-11-01 15:25:53Quality task - datasource list count: 2
+  2026-11-01 15:25:53Quality task - grouping by datasource
+  2026-11-01 15:25:53Quality task - grouping completed, total: 1 group(s)
+  2026-11-01 15:25:53Quality task - getting datasource connection info
+  2026-11-01 15:25:53Quality task - datasource info obtained, preparing database connection. Datasource name: platform_ods_3306, datasource ID: 13
+  2026-11-01 15:25:53Quality task - datasource connection succeeded.
+  2026-11-01 15:25:53Quality task - fetching quality rules for this datasource.
+  2026-11-01 15:25:53Quality task - processing each quality rule for this datasource.
+  2026-11-01 15:25:53Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:54Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:54Quality task - executing rule task.
+  2026-11-01 15:25:54Quality task - executing rule, rule ID: 292, rule type: NOT_NULL_VALIDATION
+  2026-11-01 15:25:54Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:54Quality task - SQL generated, CheckSQL: SELECT COUNT(*) AS totalCount, COUNT(CASE WHEN (customer_id IS NULL) THEN 1 END) AS errorCount FROM ods_app_customers, ErrorSQL: SELECT * FROM ods_app_customers WHERE (customer_id IS NULL)
+  2026-11-01 15:25:54Quality task - executing validation SQL.
+  2026-11-01 15:25:54Quality task - validation SQL executed, error count: 0, total count: 8
+  2026-11-01 15:25:54Quality task - querying error details.
+  2026-11-01 15:25:54Quality task - error detail query completed, total: 0 records.
+  2026-11-01 15:25:54Quality task - writing error data to MongoDB.
+  2026-11-01 15:25:54Quality task - MongoDB write completed.
+  2026-11-01 15:25:54Quality task - rule execution completed, building result object.
+  2026-11-01 15:25:54Quality task - rule task completed.
+  2026-11-01 15:25:54Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:54Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:54Quality task - executing rule task.
+  2026-11-01 15:25:54Quality task - executing rule, rule ID: 293, rule type: COMPOSITE_UNIQUENESS_VALIDATION
+  2026-11-01 15:25:54Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:54Quality task - SQL generated, CheckSQL: SELECT (select count(*) from ods_app_customers) AS totalCount, COALESCE(SUM(dup_count),0) AS errorCount FROM (    SELECT customer_id, COUNT(*) AS dup_count    FROM ods_app_customers WHERE customer_id IS NOT NULL GROUP BY customer_id HAVING COUNT(*)>1) AS grouped_data, ErrorSQL: SELECT * FROM ods_app_customers WHERE customer_id IS NOT NULL AND (customer_id) IN (SELECT customer_id FROM ods_app_customers GROUP BY customer_id HAVING COUNT(*) > 1)
+  2026-11-01 15:25:54Quality task - executing validation SQL.
+  2026-11-01 15:25:54Quality task - validation SQL executed, error count: 0, total count: 8
+  2026-11-01 15:25:54Quality task - querying error details.
+  2026-11-01 15:25:54Quality task - error detail query completed, total: 0 records.
+  2026-11-01 15:25:54Quality task - writing error data to MongoDB.
+  2026-11-01 15:25:54Quality task - MongoDB write completed.
+  2026-11-01 15:25:54Quality task - rule execution completed, building result object.
+  2026-11-01 15:25:54Quality task - rule task completed.
+  2026-11-01 15:25:54Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:54Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:54Quality task - executing rule task.
+  2026-11-01 15:25:54Quality task - executing rule, rule ID: 294, rule type: NOT_NULL_VALIDATION
+  2026-11-01 15:25:54Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:54Quality task - SQL generated, CheckSQL: SELECT COUNT(*) AS totalCount, COUNT(CASE WHEN (customer_code IS NULL) THEN 1 END) AS errorCount FROM ods_app_customers, ErrorSQL: SELECT * FROM ods_app_customers WHERE (customer_code IS NULL)
+  2026-11-01 15:25:54Quality task - executing validation SQL.
+  2026-11-01 15:25:54Quality task - validation SQL executed, error count: 1, total count: 8
+  2026-11-01 15:25:54Quality task - querying error details.
+  2026-11-01 15:25:54Quality task - error detail query completed, total: 1 records.
+  2026-11-01 15:25:54Quality task - writing error data to MongoDB.
+  2026-11-01 15:25:54Quality task - MongoDB write completed.
+  2026-11-01 15:25:54Quality task - rule execution completed, building result object.
+  2026-11-01 15:25:54Quality task - rule task completed.
+  2026-11-01 15:25:54Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:54Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:54Quality task - executing rule task.
+  2026-11-01 15:25:54Quality task - executing rule, rule ID: 295, rule type: COMPOSITE_UNIQUENESS_VALIDATION
+  2026-11-01 15:25:54Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:54Quality task - SQL generated, CheckSQL: SELECT (select count(*) from ods_app_customers) AS totalCount, COALESCE(SUM(dup_count),0) AS errorCount FROM (    SELECT customer_code, COUNT(*) AS dup_count    FROM ods_app_customers WHERE customer_code IS NOT NULL GROUP BY customer_code HAVING COUNT(*)>1) AS grouped_data, ErrorSQL: SELECT * FROM ods_app_customers WHERE customer_code IS NOT NULL AND (customer_code) IN (SELECT customer_code FROM ods_app_customers GROUP BY customer_code HAVING COUNT(*) > 1)
+  2026-11-01 15:25:54Quality task - executing validation SQL.
+  2026-11-01 15:25:54Quality task - validation SQL executed, error count: 2, total count: 8
+  2026-11-01 15:25:54Quality task - querying error details.
+  2026-11-01 15:25:54Quality task - error detail query completed, total: 2 records.
+  2026-11-01 15:25:54Quality task - writing error data to MongoDB.
+  2026-11-01 15:25:54Quality task - MongoDB write completed.
+  2026-11-01 15:25:54Quality task - rule execution completed, building result object.
+  2026-11-01 15:25:54Quality task - rule task completed.
+  2026-11-01 15:25:54Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:54Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:54Quality task - executing rule task.
+  2026-11-01 15:25:54Quality task - executing rule, rule ID: 296, rule type: LENGTH_VALIDATION
+  2026-11-01 15:25:54Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:54Quality task - SQL generated, CheckSQL: SELECT COUNT(*) AS totalCount, COUNT(CASE WHEN (not (LENGTH(customer_code)>=0 and LENGTH(customer_code)<=255)) THEN 1 END) AS errorCount FROM ods_app_customers, ErrorSQL: SELECT * FROM ods_app_customers WHERE (not (LENGTH(customer_code)>=0 and LENGTH(customer_code)<=255))
+  2026-11-01 15:25:54Quality task - executing validation SQL.
+  2026-11-01 15:25:54Quality task - validation SQL executed, error count: 0, total count: 8
+  2026-11-01 15:25:54Quality task - querying error details.
+  2026-11-01 15:25:54Quality task - error detail query completed, total: 0 records.
+  2026-11-01 15:25:54Quality task - writing error data to MongoDB.
+  2026-11-01 15:25:54Quality task - MongoDB write completed.
+  2026-11-01 15:25:54Quality task - rule execution completed, building result object.
+  2026-11-01 15:25:54Quality task - rule task completed.
+  2026-11-01 15:25:54Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:54Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:54Quality task - executing rule task.
+  2026-11-01 15:25:54Quality task - executing rule, rule ID: 297, rule type: NOT_NULL_VALIDATION
+  2026-11-01 15:25:54Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:54Quality task - SQL generated, CheckSQL: SELECT COUNT(*) AS totalCount, COUNT(CASE WHEN (full_name IS NULL) THEN 1 END) AS errorCount FROM ods_app_customers, ErrorSQL: SELECT * FROM ods_app_customers WHERE (full_name IS NULL)
+  2026-11-01 15:25:54Quality task - executing validation SQL.
+  2026-11-01 15:25:54Quality task - validation SQL executed, error count: 1, total count: 8
+  2026-11-01 15:25:54Quality task - querying error details.
+  2026-11-01 15:25:54Quality task - error detail query completed, total: 1 records.
+  2026-11-01 15:25:54Quality task - writing error data to MongoDB.
+  2026-11-01 15:25:54Quality task - MongoDB write completed.
+  2026-11-01 15:25:54Quality task - rule execution completed, building result object.
+  2026-11-01 15:25:54Quality task - rule task completed.
+  2026-11-01 15:25:54Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:54Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:54Quality task - executing rule task.
+  2026-11-01 15:25:54Quality task - executing rule, rule ID: 298, rule type: LENGTH_VALIDATION
+  2026-11-01 15:25:54Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:54Quality task - SQL generated, CheckSQL: SELECT COUNT(*) AS totalCount, COUNT(CASE WHEN (not (LENGTH(full_name)>=0 and LENGTH(full_name)<=255)) THEN 1 END) AS errorCount FROM ods_app_customers, ErrorSQL: SELECT * FROM ods_app_customers WHERE (not (LENGTH(full_name)>=0 and LENGTH(full_name)<=255))
+  2026-11-01 15:25:54Quality task - executing validation SQL.
+  2026-11-01 15:25:54Quality task - validation SQL executed, error count: 0, total count: 8
+  2026-11-01 15:25:54Quality task - querying error details.
+  2026-11-01 15:25:54Quality task - error detail query completed, total: 0 records.
+  2026-11-01 15:25:54Quality task - writing error data to MongoDB.
+  2026-11-01 15:25:54Quality task - MongoDB write completed.
+  2026-11-01 15:25:54Quality task - rule execution completed, building result object.
+  2026-11-01 15:25:54Quality task - rule task completed.
+  2026-11-01 15:25:54Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:54Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:54Quality task - executing rule task.
+  2026-11-01 15:25:54Quality task - executing rule, rule ID: 299, rule type: ENUM_VALIDATION
+  2026-11-01 15:25:54Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:54Quality task - rule execution exception, rule ID: 299, error: At least one enumeration value must be configured
+  2026-11-01 15:25:54Quality task - rule task completed.
+  2026-11-01 15:25:54Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:54Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:54Quality task - executing rule task.
+  2026-11-01 15:25:54Quality task - executing rule, rule ID: 300, rule type: NOT_NULL_VALIDATION
+  2026-11-01 15:25:54Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:54Quality task - SQL generated, CheckSQL: SELECT COUNT(*) AS totalCount, COUNT(CASE WHEN (phone IS NULL) THEN 1 END) AS errorCount FROM ods_app_customers, ErrorSQL: SELECT * FROM ods_app_customers WHERE (phone IS NULL)
+  2026-11-01 15:25:54Quality task - executing validation SQL.
+  2026-11-01 15:25:54Quality task - validation SQL executed, error count: 1, total count: 8
+  2026-11-01 15:25:54Quality task - querying error details.
+  2026-11-01 15:25:54Quality task - error detail query completed, total: 1 records.
+  2026-11-01 15:25:54Quality task - writing error data to MongoDB.
+  2026-11-01 15:25:54Quality task - MongoDB write completed.
+  2026-11-01 15:25:54Quality task - rule execution completed, building result object.
+  2026-11-01 15:25:54Quality task - rule task completed.
+  2026-11-01 15:25:54Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:54Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:54Quality task - executing rule task.
+  2026-11-01 15:25:54Quality task - executing rule, rule ID: 301, rule type: COMPOSITE_UNIQUENESS_VALIDATION
+  2026-11-01 15:25:54Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:54Quality task - SQL generated, CheckSQL: SELECT (select count(*) from ods_app_customers) AS totalCount, COALESCE(SUM(dup_count),0) AS errorCount FROM (    SELECT phone, COUNT(*) AS dup_count    FROM ods_app_customers WHERE phone IS NOT NULL GROUP BY phone HAVING COUNT(*)>1) AS grouped_data, ErrorSQL: SELECT * FROM ods_app_customers WHERE phone IS NOT NULL AND (phone) IN (SELECT phone FROM ods_app_customers GROUP BY phone HAVING COUNT(*) > 1)
+  2026-11-01 15:25:54Quality task - executing validation SQL.
+  2026-11-01 15:25:54Quality task - validation SQL executed, error count: 2, total count: 8
+  2026-11-01 15:25:54Quality task - querying error details.
+  2026-11-01 15:25:54Quality task - error detail query completed, total: 2 records.
+  2026-11-01 15:25:54Quality task - writing error data to MongoDB.
+  2026-11-01 15:25:54Quality task - MongoDB write completed.
+  2026-11-01 15:25:54Quality task - rule execution completed, building result object.
+  2026-11-01 15:25:54Quality task - rule task completed.
+  2026-11-01 15:25:54Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:54Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:54Quality task - executing rule task.
+  2026-11-01 15:25:54Quality task - executing rule, rule ID: 302, rule type: LENGTH_VALIDATION
+  2026-11-01 15:25:54Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:54Quality task - SQL generated, CheckSQL: SELECT COUNT(*) AS totalCount, COUNT(CASE WHEN (not (LENGTH(phone)>=0 and LENGTH(phone)<=255)) THEN 1 END) AS errorCount FROM ods_app_customers, ErrorSQL: SELECT * FROM ods_app_customers WHERE (not (LENGTH(phone)>=0 and LENGTH(phone)<=255))
+  2026-11-01 15:25:54Quality task - executing validation SQL.
+  2026-11-01 15:25:54Quality task - validation SQL executed, error count: 0, total count: 8
+  2026-11-01 15:25:54Quality task - querying error details.
+  2026-11-01 15:25:54Quality task - error detail query completed, total: 0 records.
+  2026-11-01 15:25:54Quality task - writing error data to MongoDB.
+  2026-11-01 15:25:54Quality task - MongoDB write completed.
+  2026-11-01 15:25:54Quality task - rule execution completed, building result object.
+  2026-11-01 15:25:54Quality task - rule task completed.
+  2026-11-01 15:25:54Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:54Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:54Quality task - executing rule task.
+  2026-11-01 15:25:54Quality task - executing rule, rule ID: 303, rule type: LENGTH_VALIDATION
+  2026-11-01 15:25:54Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:54Quality task - SQL generated, CheckSQL: SELECT COUNT(*) AS totalCount, COUNT(CASE WHEN (not (LENGTH(email)>=0 and LENGTH(email)<=255)) THEN 1 END) AS errorCount FROM ods_app_customers, ErrorSQL: SELECT * FROM ods_app_customers WHERE (not (LENGTH(email)>=0 and LENGTH(email)<=255))
+  2026-11-01 15:25:54Quality task - executing validation SQL.
+  2026-11-01 15:25:54Quality task - validation SQL executed, error count: 0, total count: 8
+  2026-11-01 15:25:54Quality task - querying error details.
+  2026-11-01 15:25:54Quality task - error detail query completed, total: 0 records.
+  2026-11-01 15:25:54Quality task - writing error data to MongoDB.
+  2026-11-01 15:25:54Quality task - MongoDB write completed.
+  2026-11-01 15:25:54Quality task - rule execution completed, building result object.
+  2026-11-01 15:25:54Quality task - rule task completed.
+  2026-11-01 15:25:54Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:54Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:54Quality task - executing rule task.
+  2026-11-01 15:25:54Quality task - executing rule, rule ID: 304, rule type: COMPOSITE_UNIQUENESS_VALIDATION
+  2026-11-01 15:25:54Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:54Quality task - SQL generated, CheckSQL: SELECT (select count(*) from ods_app_customers) AS totalCount, COALESCE(SUM(dup_count),0) AS errorCount FROM (    SELECT id_card, COUNT(*) AS dup_count    FROM ods_app_customers WHERE id_card IS NOT NULL GROUP BY id_card HAVING COUNT(*)>1) AS grouped_data, ErrorSQL: SELECT * FROM ods_app_customers WHERE id_card IS NOT NULL AND (id_card) IN (SELECT id_card FROM ods_app_customers GROUP BY id_card HAVING COUNT(*) > 1)
+  2026-11-01 15:25:54Quality task - executing validation SQL.
+  2026-11-01 15:25:54Quality task - validation SQL executed, error count: 0, total count: 8
+  2026-11-01 15:25:54Quality task - querying error details.
+  2026-11-01 15:25:54Quality task - error detail query completed, total: 0 records.
+  2026-11-01 15:25:54Quality task - writing error data to MongoDB.
+  2026-11-01 15:25:54Quality task - MongoDB write completed.
+  2026-11-01 15:25:54Quality task - rule execution completed, building result object.
+  2026-11-01 15:25:54Quality task - rule task completed.
+  2026-11-01 15:25:54Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:54Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:54Quality task - executing rule task.
+  2026-11-01 15:25:54Quality task - executing rule, rule ID: 305, rule type: LENGTH_VALIDATION
+  2026-11-01 15:25:54Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:54Quality task - SQL generated, CheckSQL: SELECT COUNT(*) AS totalCount, COUNT(CASE WHEN (not (LENGTH(id_card)>=0 and LENGTH(id_card)<=255)) THEN 1 END) AS errorCount FROM ods_app_customers, ErrorSQL: SELECT * FROM ods_app_customers WHERE (not (LENGTH(id_card)>=0 and LENGTH(id_card)<=255))
+  2026-11-01 15:25:54Quality task - executing validation SQL.
+  2026-11-01 15:25:54Quality task - validation SQL executed, error count: 0, total count: 8
+  2026-11-01 15:25:54Quality task - querying error details.
+  2026-11-01 15:25:54Quality task - error detail query completed, total: 0 records.
+  2026-11-01 15:25:55Quality task - writing error data to MongoDB.
+  2026-11-01 15:25:55Quality task - MongoDB write completed.
+  2026-11-01 15:25:55Quality task - rule execution completed, building result object.
+  2026-11-01 15:25:55Quality task - rule task completed.
+  2026-11-01 15:25:55Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:55Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:55Quality task - executing rule task.
+  2026-11-01 15:25:55Quality task - executing rule, rule ID: 306, rule type: LENGTH_VALIDATION
+  2026-11-01 15:25:55Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:55Quality task - SQL generated, CheckSQL: SELECT COUNT(*) AS totalCount, COUNT(CASE WHEN (not (LENGTH(city)>=0 and LENGTH(city)<=255)) THEN 1 END) AS errorCount FROM ods_app_customers, ErrorSQL: SELECT * FROM ods_app_customers WHERE (not (LENGTH(city)>=0 and LENGTH(city)<=255))
+  2026-11-01 15:25:55Quality task - executing validation SQL.
+  2026-11-01 15:25:55Quality task - validation SQL executed, error count: 0, total count: 8
+  2026-11-01 15:25:55Quality task - querying error details.
+  2026-11-01 15:25:55Quality task - error detail query completed, total: 0 records.
+  2026-11-01 15:25:55Quality task - writing error data to MongoDB.
+  2026-11-01 15:25:55Quality task - MongoDB write completed.
+  2026-11-01 15:25:55Quality task - rule execution completed, building result object.
+  2026-11-01 15:25:55Quality task - rule task completed.
+  2026-11-01 15:25:55Quality task - rule prepared, getting column info.
+  2026-11-01 15:25:55Quality task - column info set, preparing to execute rule.
+  2026-11-01 15:25:55Quality task - executing rule task.
+  2026-11-01 15:25:55Quality task - executing rule, rule ID: 307, rule type: ENUM_VALIDATION
+  2026-11-01 15:25:55Quality task - getting SQL generator and generating SQL script.
+  2026-11-01 15:25:55Quality task - rule execution exception, rule ID: 307, error: At least one enumeration value must be configured
+  2026-11-01 15:25:55Quality task - rule task completed.
+  2026-11-01 15:25:55Task ended

@@ -65,6 +65,17 @@ public interface IDaAssetColumnService extends IService<DaAssetColumnDO> {
     int updateDaAssetColumn(DaAssetColumnSaveReqVO updateReqVO);
 
     /**
+     * 只更新字段的敏感等级（null 表示取消分级）。
+     *
+     * <p>不走通用编辑：通用编辑会同步数据元关系，绑定敏感等级时不应改动数据元。
+     *
+     * @param id             资产字段 id
+     * @param sensitiveLevelId 敏感等级 id
+     * @return 受影响行数
+     */
+    int updateSensitiveLevel(Long id, String sensitiveLevelId);
+
+    /**
      * Delete data asset column
      *
      * @param idList data asset column ID list

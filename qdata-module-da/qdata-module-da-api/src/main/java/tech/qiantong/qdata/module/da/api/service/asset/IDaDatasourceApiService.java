@@ -24,6 +24,7 @@ import tech.qiantong.qdata.common.database.core.DbColumn;
 import tech.qiantong.qdata.common.database.core.DbName;
 import tech.qiantong.qdata.common.database.core.DbTable;
 import tech.qiantong.qdata.module.da.api.datasource.dto.DaDatasourceRespDTO;
+import tech.qiantong.qdata.module.da.api.datasource.dto.DaDatasourceProjectRelRespDTO;
 import tech.qiantong.qdata.module.da.api.datasource.dto.DatasourceCreaTeTableListReqDTO;
 import tech.qiantong.qdata.module.da.api.datasource.dto.DatasourceCreaTeTableReqDTO;
 
@@ -76,4 +77,9 @@ public interface IDaDatasourceApiService {
      * @return
      */
     List<DaDatasourceRespDTO> getDatabaseListByIds(List<Long> ids);
+
+    /**
+     * 数据源绑定的项目列表（元数据表隔离时按数据源继承项目）。
+     */
+    List<DaDatasourceProjectRelRespDTO> getDatasourceProjects(Long datasourceId);
 }

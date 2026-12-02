@@ -60,6 +60,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "查询数据集成任务列表")
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTask:list')")
     @GetMapping("/list")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:list,dpp:developTask:list')")
     public CommonResult<PageResult<DppEtlTaskRespVO>> list(DppEtlTaskPageReqVO dppEtlTask) {
         if (StringUtils.isBlank(dppEtlTask.getType())) {
             dppEtlTask.setType("1");// Default offline data integration
@@ -71,6 +72,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "查询数据集成任务列表")
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTask:list')")
     @GetMapping("/getDppEtlTaskPage")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:list,dpp:developTask:list')")
     public CommonResult<PageResult<DppEtlTaskRespVO>> getDppEtlTaskPageList(DppEtlTaskPageReqVO dppEtlTask) {
         if (StringUtils.isBlank(dppEtlTask.getType())) {
             dppEtlTask.setType("1");// Default offline data integration
@@ -83,6 +85,7 @@ public class DppEtlTaskController extends BaseController {
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTask:remove')")
     @Log(title = "log.op.title.dpp.etl", businessType = BusinessType.DELETE)
     @DeleteMapping("/{ids}")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:remove,dpp:developTask:remove')")
     public CommonResult<Integer> remove(@PathVariable Long[] ids) {
         return CommonResult.toAjax(dppEtlTaskService.removeDppEtlTask(Arrays.asList(ids)));
     }
@@ -96,6 +99,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "新增节点")
     @PostMapping("/createProcessDefinitionEx")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:add,dpp:developTask:add')")
     public CommonResult createProcessDefinition(@Valid @RequestBody DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
         if (StringUtils.isBlank(dppEtlNewNodeSaveReqVO.getType())) {
             dppEtlNewNodeSaveReqVO.setType("1");// Default offline data integration
@@ -107,6 +111,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "上下线")
     @PostMapping("/updateReleaseTask")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:edit,dpp:developTask:edit')")
     public CommonResult releaseTask(@Valid @RequestBody DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
         Map<String, Object> result = dppEtlTaskService.updateReleaseTask(dppEtlNewNodeSaveReqVO);
         return CommonResult.success(result);
@@ -116,6 +121,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "上下线-任务")
     @PostMapping("/updateReleaseJobTask")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:edit,dpp:developTask:edit')")
     public CommonResult updateReleaseJobTask(@Valid @RequestBody DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
         Map<String, Object> result = dppEtlTaskService.updateReleaseJobTask(dppEtlNewNodeSaveReqVO);
         return CommonResult.success(result);
@@ -124,6 +130,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "上下线-调度")
     @PostMapping("/updateReleaseSchedule")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:edit,dpp:developTask:edit')")
     public CommonResult updateReleaseSchedule(@Valid @RequestBody DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
         Map<String, Object> result = dppEtlTaskService.updateReleaseSchedule(dppEtlNewNodeSaveReqVO);
         return CommonResult.success(result);
@@ -132,14 +139,35 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "修改调度cron表达式")
     @PostMapping("/releaseTaskCrontab")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:edit,dpp:developTask:edit')")
     public CommonResult releaseTaskCrontab(@Valid @RequestBody DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
         Map<String, Object> result = dppEtlTaskService.releaseTaskCrontab(dppEtlNewNodeSaveReqVO);
         return CommonResult.success(result);
     }
 
+    /**
+     * 只修改写入方式（追加 / 全量覆盖 / 按主键更新）。
+     *
+     * 列表页的「快速设置」用它：改写入方式不需要重填整个任务配置，
+     * 服务层直接定位写节点并只改它的 writeModeType。
+     */
+    @Operation(summary = "只修改写入方式")
+    @PostMapping("/writeMode/update")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:edit,dpp:developTask:edit')")
+    public CommonResult updateWriteMode(@RequestBody Map<String, Object> body) {
+        Object id = body.get("id");
+        Object mode = body.get("writeModeType");
+        if (id == null || mode == null) {
+            return CommonResult.error(400, "参数不完整：需要 id 与 writeModeType");
+        }
+        dppEtlTaskService.updateWriteMode(Long.valueOf(String.valueOf(id)), String.valueOf(mode));
+        return CommonResult.success(true);
+    }
+
     @Operation(summary = "新增数据集成节点-获取唯一健")
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTask:add')")
     @GetMapping("/getNodeUniqueKey")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:add,dpp:developTask:add')")
     public CommonResult<Long> getNodeUniqueKey(DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
         return CommonResult.success(dppEtlTaskService.getNodeUniqueKey(dppEtlNewNodeSaveReqVO));
     }
@@ -147,6 +175,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "获取数据集成任务详细信息")
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTask:query')")
     @GetMapping(value = "/{id}")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:info,dpp:integratioTask:list,dpp:developTask:info,dpp:developTask:list')")
     public CommonResult<DppEtlTaskRespVO> getInfo(@PathVariable("id") Long id) {
         return CommonResult.success(dppEtlTaskService.getDppEtlTaskById(id));
     }
@@ -155,6 +184,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "获取数据集成任务详细信息")
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTask:query')")
     @GetMapping(value = "/updateQuery/{id}")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:info,dpp:integratioTask:list,dpp:developTask:info,dpp:developTask:list')")
     public CommonResult<DppEtlTaskUpdateQueryRespVO> getuUpdateQueryInfo(@PathVariable("id") Long id) {
         return CommonResult.success(dppEtlTaskService.getuUpdateQueryInfo(id));
     }
@@ -163,6 +193,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "修改节点")
     @PostMapping("/updateProcessDefinition")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:edit,dpp:developTask:edit')")
     public CommonResult updateProcessDefinition(@Valid @RequestBody DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
         DppEtlTaskSaveReqVO result = dppEtlTaskService.updateProcessDefinition(dppEtlNewNodeSaveReqVO);
         return CommonResult.success(result);
@@ -171,6 +202,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "查询数据集成任务列表")
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTask:list')")
     @GetMapping("/getDppEtlTaskListTree")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:list,dpp:developTask:list')")
     public CommonResult<List<DppEtlTaskTreeRespVO>> getDppEtlTaskListTree(DppEtlTaskPageReqVO dppEtlTask) {
         return CommonResult.success(dppEtlTaskService.getDppEtlTaskListTree(dppEtlTask));
     }
@@ -179,6 +211,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "查询数据集成任务列表")
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTask:list')")
     @GetMapping("/getSubTaskStatusList")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:list,dpp:developTask:list')")
     public CommonResult<List<DppEtlTaskRespVO>> getSubTaskStatusList(DppEtlTaskPageReqVO dppEtlTask) {
         return CommonResult.success(dppEtlTaskService.getSubTaskStatusList(dppEtlTask));
     }
@@ -186,6 +219,7 @@ public class DppEtlTaskController extends BaseController {
 
     @Log(title = "log.op.title.dpp.task.trigger", businessType = BusinessType.UPDATE)
     @PutMapping("/startDppEtlTask/{id}")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:developTask:once,dpp:integratioTask:once,dpp:integratioTask:edit,dpp:developTask:edit')")
     public AjaxResult startDppEtlTask(@PathVariable("id") Long id) {
         return dppEtlTaskService.startDppEtlTask(id);
     }
@@ -194,6 +228,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "新增数据汇聚任务")
     @PostMapping("/createEtlTask")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:add,dpp:developTask:add')")
     public CommonResult createEtlTask(@Valid @RequestBody DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
         dppEtlNewNodeSaveReqVO.setType("1");// Default offline data integration
         DppEtlTaskSaveReqVO result = dppEtlTaskService.createEtlTask(dppEtlNewNodeSaveReqVO);
@@ -203,6 +238,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "修改数据汇聚任务")
     @PostMapping("/updateEtlTask")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:edit,dpp:developTask:edit')")
     public CommonResult updateEtlTask(@Valid @RequestBody DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
         dppEtlNewNodeSaveReqVO.setType("1");// Default offline data integration
         DppEtlTaskSaveReqVO result = dppEtlTaskService.updateEtlTask(dppEtlNewNodeSaveReqVO);
@@ -212,6 +248,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "新增数据汇聚任务")
     @PostMapping("/createEtlTaskFront")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:add,dpp:developTask:add')")
     public CommonResult createEtlTaskFront(@Valid @RequestBody DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
         if (StringUtils.isBlank(dppEtlNewNodeSaveReqVO.getType())) {
             dppEtlNewNodeSaveReqVO.setType("1");// Default offline data integration
@@ -223,6 +260,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "新增数据汇聚任务")
     @PostMapping("/createEtlTaskFrontPostposition")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:add,dpp:integratioTask:edit,dpp:developTask:add,dpp:developTask:edit')")
     public CommonResult createEtlTaskFrontPostposition(@Valid @RequestBody DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
         if (StringUtils.isBlank(dppEtlNewNodeSaveReqVO.getType())) {
             dppEtlNewNodeSaveReqVO.setType("1");// Default offline data integration
@@ -234,6 +272,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "复制数据汇聚任务")
     @PostMapping("/copyCreateEtl")
     @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:add,dpp:developTask:add')")
     public CommonResult copyCreateEtl(@Valid @RequestBody DppEtlNewNodeSaveReqVO dppEtlNewNodeSaveReqVO) {
         if (StringUtils.isBlank(dppEtlNewNodeSaveReqVO.getType())) {
             dppEtlNewNodeSaveReqVO.setType("1");// Default offline data integration
@@ -245,6 +284,7 @@ public class DppEtlTaskController extends BaseController {
     @Operation(summary = "获取数据集成任务详细信息--前置草稿任务")
 //    @PreAuthorize("@ss.hasPermi('dpp:etlTask:query')")
     @GetMapping(value = "/updateQueryFront/{id}")
+    @PreAuthorize("@ss.hasAnyPermi('dpp:integratioTask:info,dpp:integratioTask:list,dpp:developTask:info,dpp:developTask:list')")
     public CommonResult<DppEtlTaskUpdateQueryRespVO> getupdateQueryFront(@PathVariable("id") Long id) {
         return CommonResult.success(dppEtlTaskService.getupdateQueryFront(id));
     }

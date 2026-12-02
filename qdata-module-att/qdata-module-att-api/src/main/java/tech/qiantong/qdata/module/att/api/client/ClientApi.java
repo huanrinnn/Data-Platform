@@ -20,6 +20,8 @@ package tech.qiantong.qdata.module.att.api.client;
 
 import tech.qiantong.qdata.module.att.api.client.dto.AttClientRespDTO;
 
+import java.util.Date;
+
 /**
  * App API Interface
  *
@@ -34,4 +36,11 @@ public interface ClientApi {
      * @return app info
      */
     AttClientRespDTO getClient(Long id);
+
+    /**
+     * 审批通过后，把 API 授权给该用户名下所有应用。
+     *
+     * @return 实际新增的授权关系数；用户没有应用时返回 0
+     */
+    int grantApiToUserApps(Long userId, Long apiId, Date startTime, Date endTime);
 }

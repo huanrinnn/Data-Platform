@@ -103,6 +103,17 @@ public class DppQualityTaskDO extends BaseEntity {
     @TableField(exist = false)
     private String catName;
 
+    /**
+     * 最近一次执行时间（列表查询时由子查询带出）。
+     * 没有这个字段时，SQL 里的 AS lastExecuteTime 映射不到，页面上"最近执行"永远是空。
+     */
+    @TableField(exist = false)
+    private java.util.Date lastExecuteTime;
+
+    /** 最近一次执行的问题数据条数（同样由子查询带出） */
+    @TableField(exist = false)
+    private Long problemData;
+
    /** System job ID */
     private Long systemJobId;
 
@@ -124,4 +135,9 @@ public class DppQualityTaskDO extends BaseEntity {
 
     @Schema(description = "Asset ID")
     private Long assetId;
+
+    /** 项目隔离：任务归属项目 */
+    private Long projectId;
+
+    private String projectCode;
 }

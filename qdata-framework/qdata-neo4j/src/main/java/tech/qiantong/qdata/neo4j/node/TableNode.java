@@ -96,11 +96,13 @@ public class TableNode {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         TableNode tableNode = (TableNode) o;
-        return Objects.equals(tableName, tableNode.tableName) && Objects.equals(datasourceHostPort, tableNode.datasourceHostPort);
+        return Objects.equals(tableName, tableNode.tableName)
+                && Objects.equals(datasourceHostPort, tableNode.datasourceHostPort)
+                && Objects.equals(dbName, tableNode.dbName);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(tableName, datasourceHostPort);
+        return Objects.hash(tableName, datasourceHostPort, dbName);
     }
 }

@@ -42,7 +42,9 @@ import tech.qiantong.qdata.common.utils.object.BeanUtils;
 import tech.qiantong.qdata.common.utils.poi.ExcelUtil;
 import tech.qiantong.qdata.module.att.api.project.dto.AttProjectReqDTO;
 import tech.qiantong.qdata.module.att.api.project.dto.AttProjectRespDTO;
+import tech.qiantong.qdata.module.da.api.datasource.dto.DatasourceAlterTableReqDTO;
 import tech.qiantong.qdata.module.da.api.datasource.dto.DatasourceCreaTeTableReqDTO;
+import tech.qiantong.qdata.module.da.api.datasource.dto.DatasourceRenameColumnReqDTO;
 import tech.qiantong.qdata.module.da.controller.admin.assetColumn.vo.DaAssetColumnRelRuleVO;
 import tech.qiantong.qdata.module.da.controller.admin.datasource.vo.DaDatasourcePageReqVO;
 import tech.qiantong.qdata.module.da.controller.admin.datasource.vo.DaDatasourceRespVO;
@@ -238,6 +240,66 @@ public class DaDatasourceController extends BaseController {
     public AjaxResult getColumnsList(@RequestBody JSONObject jsonObject) {
         List<DpModelColumnReqDTO> columns = daDatasourceService.getColumnsList(jsonObject);
         return success(columns);
+    }
+
+    /**
+     * 按字段定义在目标库创建表（数据研发「同步任务」向导的自动建表）。
+     *
+     * 复用已有的服务层实现 {@link IDaDatasourceService#creaDatasourceTeTable}：
+     * 它会用传入的连接信息生成 DDL 并执行，表已存在时返回 false。
+     * 之所以需要这个端点：DataX 在初始化阶段就校验目标表，早于任何 SQL 执行，
+     * 因此建表必须发生在任务运行之前。
+     */
+    @Operation(summary = "按字段定义创建目标表")
+    @PreAuthorize("@ss.hasPermi('da:dataSource:edit')")
+    @Log(title = "log.op.title.da.datasource", businessType = BusinessType.INSERT)
+    @PostMapping("/createTable")
+    public AjaxResult createTable(@RequestBody DatasourceCreaTeTableReqDTO datasourceCreaTeTableReqDTO) {
+        boolean created = daDatasourceService.creaDatasourceTeTable(datasourceCreaTeTableReqDTO);
+        return created ? success(true) : AjaxResult.error("目标表已存在，无需重复创建");
+    }
+
+    /**
+     * 给已有表补充列（数据研发「加工任务」选择写入已有表时用）。
+     *
+     * 加工任务新增了常量列/派生列，而目标表里没有这些列时，需要先 ALTER ADD COLUMN；
+     * 已存在的列会被服务层跳过，返回实际新增的列数。
+     */
+    @Operation(summary = "给已有表补充列")
+    @PreAuthorize("@ss.hasPermi('da:dataSource:edit')")
+    @Log(title = "log.op.title.da.datasource", businessType = BusinessType.UPDATE)
+    @PostMapping("/alterTable")
+    public AjaxResult alterTable(@RequestBody DatasourceAlterTableReqDTO datasourceAlterTableReqDTO) {
+        int added = daDatasourceService.alterDatasourceAddColumns(datasourceAlterTableReqDTO);
+        return success(added);
+    }
+
+    /**
+     * 重命名已有表的列（ALTER TABLE ... CHANGE COLUMN）。
+     *
+     * 数据加工「写入已有表」时把源列改名输出，本意是改目标表列名而不是新增列；
+     * 旧列不存在或新列名已存在时服务层会跳过，返回实际重命名的列数。
+     */
+    /**
+     * 修改已有表的列类型（ALTER TABLE ... MODIFY COLUMN）。
+     * 加工任务「原样输出」时，若目标列类型比源数据严格（源 varchar → 目标 datetime），
+     * 脏数据会让整条写入失败；按源表类型对齐即可原样写入。
+     */
+    @Operation(summary = "修改已有表的列类型")
+    @PreAuthorize("@ss.hasPermi('da:dataSource:edit')")
+    @Log(title = "log.op.title.da.datasource", businessType = BusinessType.UPDATE)
+    @PostMapping("/modifyColumnType")
+    public AjaxResult modifyColumnType(@RequestBody DatasourceAlterTableReqDTO reqDTO) {
+        return success(daDatasourceService.alterDatasourceModifyColumnTypes(reqDTO));
+    }
+
+    @Operation(summary = "重命名已有表的列")
+    @PreAuthorize("@ss.hasPermi('da:dataSource:edit')")
+    @Log(title = "log.op.title.da.datasource", businessType = BusinessType.UPDATE)
+    @PostMapping("/renameColumn")
+    public AjaxResult renameColumn(@RequestBody DatasourceRenameColumnReqDTO datasourceRenameColumnReqDTO) {
+        int renamed = daDatasourceService.alterDatasourceRenameColumns(datasourceRenameColumnReqDTO);
+        return success(renamed);
     }
 
     @Operation(summary = "SQL解析")

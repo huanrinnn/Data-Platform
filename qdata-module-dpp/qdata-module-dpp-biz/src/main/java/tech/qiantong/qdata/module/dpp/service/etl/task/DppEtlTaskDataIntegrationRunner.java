@@ -37,6 +37,9 @@ import tech.qiantong.qdata.common.utils.StringUtils;
 import tech.qiantong.qdata.common.utils.uuid.IdUtils;
 import tech.qiantong.qdata.datax.DataXExecutor;
 import tech.qiantong.qdata.datax.DataXJsonBuilder;
+import tech.qiantong.qdata.neo4j.service.LineageRecorder;
+import tech.qiantong.qdata.module.da.api.service.asset.IDaDatasourceApiService;
+import tech.qiantong.qdata.module.da.api.datasource.dto.DaDatasourceRespDTO;
 import tech.qiantong.qdata.datax.DataXResult;
 import tech.qiantong.qdata.module.dpp.controller.admin.etl.vo.DppEtlNodeRespVO;
 import tech.qiantong.qdata.module.dpp.controller.admin.etl.vo.DppEtlTaskNodeRelPageReqVO;
@@ -49,8 +52,10 @@ import tech.qiantong.qdata.module.dpp.service.etl.IDppEtlNodeService;
 import tech.qiantong.qdata.module.dpp.service.etl.IDppEtlTaskInstanceLogService;
 import tech.qiantong.qdata.module.dpp.service.etl.IDppEtlTaskInstanceService;
 import tech.qiantong.qdata.module.dpp.service.etl.IDppEtlTaskNodeRelService;
+import tech.qiantong.qdata.module.dpp.service.etl.TaskRunMarker;
 import tech.qiantong.qdata.module.dpp.utils.datax.FlinkxJson;
 import tech.qiantong.qdata.module.dpp.utils.log.LogUtils;
+import tech.qiantong.qdata.module.dpp.utils.log.SecretMasker;
 
 import javax.annotation.Resource;
 import java.util.*;
@@ -68,6 +73,9 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 public class DppEtlTaskDataIntegrationRunner {
+
+    /** 日志脱敏统一由 {@link SecretMasker} 负责（DataX JSON 里的口令是解密后的明文） */
+
     @Resource
     private IDppEtlNodeService iDppEtlNodeService;
     @Resource
@@ -80,16 +88,27 @@ public class DppEtlTaskDataIntegrationRunner {
     private IDppEtlTaskNodeRelService iDppEtlTaskNodeRelService;
     @Resource
     private IDppEtlNodeInstanceService dppEtlNodeInstanceService;
+    /** 执行期"正在跑"标记：收尾遗留实例时用来区分"进程还活着"与"真的残留" */
+    @Resource
+    private TaskRunMarker taskRunMarker;
+
+    /** 血缘登记：任务成功后把「读表 → 任务 → 写表」写进 Neo4j */
+    @Resource
+    private LineageRecorder lineageRecorder;
+
+    @Resource
+    private IDaDatasourceApiService daDatasourceApiService;
 
     /**
      * Starts a local DataX data integration task.
      *
      * @param dppEtlTaskDO data integration task details
      */
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void startDppEtlTaskDataIntegration(DppEtlTaskDO dppEtlTaskDO, DppEtlTaskInstanceDO instance, StringBuilder taskLog) {
         Date startTime = new Date();
         List<Long> nodeInstanceIds = new ArrayList<>();
+        taskRunMarker.mark(dppEtlTaskDO.getId(), instance.getId());
 
         try {
             // Load the saved node configuration containing DataX parameters such as data sources, tables, and columns.
@@ -152,7 +171,8 @@ public class DppEtlTaskDataIntegrationRunner {
 
             // Generate DataX JSON.
             String json = DataXJsonBuilder.buildJson(readerNodeJsonMap, writerNodeJsonMap, definitionJsonMaps);
-            LogUtils.appendLocalLogLine(taskLog, "DataX JSON: " + json);
+            // 这份 JSON 里连接信息已解密，日志只写脱敏版本（排障仍然看得出读写表、字段映射）
+            LogUtils.appendLocalLogLine(taskLog, "DataX JSON: " + maskSecrets(json));
 
             LogUtils.appendLocalLogLine(taskLog, "********************************* Execute DataX task instance ********* ***********************");
             LogUtils.appendLocalLogLine(taskLog, "Start executing DataX job");
@@ -173,6 +193,8 @@ public class DppEtlTaskDataIntegrationRunner {
             markLocalDataXTaskSuccess(instance);
             updateNodeInstances(nodeInstanceIds, TaskExecutionStatus.SUCCESS);
             LogUtils.appendLocalLogLine(taskLog, "DataX task executed successfully");
+            // 血缘登记：读表 → 同步任务 → 写表（失败不影响任务结果）
+            recordLineage(dppEtlTaskDO, readerNodeJsonMap, writerNodeJsonMap, taskLog);
         } catch (Exception e) {
             // Mark the task as failed for any exception and write the reason to the local execution log.
             updateNodeInstances(nodeInstanceIds, TaskExecutionStatus.FAILURE);
@@ -183,6 +205,7 @@ public class DppEtlTaskDataIntegrationRunner {
             long duration = (new Date().getTime() - startTime.getTime()) / 1000L;
             LogUtils.appendLocalLogLine(taskLog, "DataX task execution finished, duration: " + duration + " seconds");
             saveLocalDataXTaskInstanceLog(instance, dppEtlTaskDO, taskLog.toString());
+            taskRunMarker.clear(dppEtlTaskDO.getId(), instance.getId());
         }
     }
 
@@ -500,6 +523,98 @@ public class DppEtlTaskDataIntegrationRunner {
     }
 
     /**
+     * 把本次同步的「读表 → 任务 → 写表」登记到 Neo4j。
+     *
+     * <p>读写表来自 DataX 节点参数（readerDatasource / writerDatasource + table_name），
+     * 数据源用 host:port 标识，与资产血缘查询口径一致。任何异常只记日志，不影响任务结果。
+     */
+    private void recordLineage(DppEtlTaskDO task, Map<String, Object> readerMap, Map<String, Object> writerMap,
+                               StringBuilder taskLog) {
+        try {
+            List<LineageRecorder.TableRef> readers = new ArrayList<>();
+            List<LineageRecorder.TableRef> writers = new ArrayList<>();
+            LineageRecorder.TableRef reader = buildTableRef(readerMap, "readerDatasource", "table_name");
+            if (reader != null) {
+                readers.add(reader);
+            }
+            LineageRecorder.TableRef writer = buildTableRef(writerMap, "writerDatasource", "target_table_name");
+            if (writer == null) {
+                writer = buildTableRef(writerMap, "writerDatasource", "table_name");
+            }
+            if (writer != null) {
+                writers.add(writer);
+            }
+            if (readers.isEmpty() && writers.isEmpty()) {
+                return;
+            }
+            lineageRecorder.record(task.getId(), task.getName(), task.getCode(), task.getType(),
+                    readers, writers, "SUCCESS");
+            LogUtils.appendLocalLogLine(taskLog,
+                    "Lineage recorded: readers=" + readers.size() + ", writers=" + writers.size());
+        } catch (Exception e) {
+            log.warn("Lineage record skipped: taskId={}, reason={}", task.getId(), e.getMessage());
+        }
+    }
+
+    /** 从节点参数里解析出「表名 + 数据源 host:port」 */
+    private LineageRecorder.TableRef buildTableRef(Map<String, Object> nodeMap, String datasourceKey, String tableKey) {
+        if (nodeMap == null || nodeMap.isEmpty()) {
+            return null;
+        }
+        Object tableValue = nodeMap.get(tableKey);
+        if (tableValue == null || String.valueOf(tableValue).isEmpty()) {
+            return null;
+        }
+        String tableName = String.valueOf(tableValue);
+        Map<String, Object> datasourceMap = new LinkedHashMap<>();
+        Object datasourceValue = nodeMap.get(datasourceKey);
+        if (datasourceValue instanceof Map) {
+            // 节点参数里的 readerDatasource / writerDatasource 已经是 JSON 对象，
+            // 不能再用 String.valueOf(map) 当 JSON 解析，否则取不到 ip/port，血缘会被跳过。
+            for (Map.Entry<?, ?> entry : ((Map<?, ?>) datasourceValue).entrySet()) {
+                datasourceMap.put(String.valueOf(entry.getKey()), entry.getValue());
+            }
+        } else if (datasourceValue != null) {
+            try {
+                datasourceMap = JSONUtils.convertTaskDefinitionJsonMap(String.valueOf(datasourceValue));
+            } catch (Exception ignored) {
+                datasourceMap = new LinkedHashMap<>();
+            }
+        }
+        String datasourceId = stringValue(datasourceMap.get("datasourceId"));
+        DaDatasourceRespDTO datasource = null;
+        if (datasourceId != null && !datasourceId.isEmpty() && !"null".equals(datasourceId)) {
+            try {
+                datasource = daDatasourceApiService.getDatasourceById(Long.valueOf(datasourceId));
+            } catch (Exception ignored) {
+                datasource = null;
+            }
+        }
+        String hostPort;
+        String datasourceName = null;
+        String datasourceType;
+        if (datasource != null) {
+            hostPort = datasource.getIp() + ":" + datasource.getPort();
+            datasourceName = datasource.getDatasourceName();
+            datasourceType = datasource.getDatasourceType();
+        } else {
+            String ip = stringValue(datasourceMap.get("ip"));
+            String port = stringValue(datasourceMap.get("port"));
+            if (ip == null || port == null) {
+                return null;
+            }
+            hostPort = ip + ":" + port;
+            datasourceType = stringValue(datasourceMap.get("datasourceType"));
+        }
+        String dbName = stringValue(datasourceMap.get("dbname"));
+        return LineageRecorder.TableRef.of(tableName, hostPort, datasourceName, datasourceType, dbName);
+    }
+
+    private static String stringValue(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+
+    /**
      * Marks a local DataX task instance as successful.
      *
      * @param instance current task instance
@@ -560,6 +675,17 @@ public class DppEtlTaskDataIntegrationRunner {
         if (!text.endsWith("\n") && !text.endsWith("\r")) {
             taskLog.append(System.lineSeparator());
         }
+    }
+
+    /**
+     * 把 JSON 文本里的口令打码（保留键名与结构，只替换值）。
+     *
+     * @param text 原始 JSON 文本
+     * @return 可直接写日志的文本
+     */
+    static String maskSecrets(String text) {
+        // 统一走 SecretMasker，DataX/JDBC 两条链路的脱敏口径保持一致
+        return SecretMasker.maskText(text);
     }
 
     /**

@@ -51,6 +51,18 @@ nbdist/
 *.xml.versionsBackup
 *.swp
 
+# 本地联调产物与沙箱恢复记录（不入库）
+/.devtools/
+/.acl-recovery/
+/qdata-console/dist/
+/qdata-console/.npm-cache/
+# 本地启动器的工作目录：logback 会往这里写 logs/
+/.run-ai/
+/.run-server/
+/.tmp-esbuild/
+/.tmp-*.log
+qdata-quality/job-log/
+
 !*/build/*.java
 !*/build/*.html
 !*/build/*.xml
@@ -111,3 +123,4 @@ qdata-server/docker/qdata-server.jar
 qdata-quality/docker/qdata-quality.jar
 **/.flattened-pom.xml
 **/dependency-reduced-pom.xml
+docker/neo4j/data/transactions/

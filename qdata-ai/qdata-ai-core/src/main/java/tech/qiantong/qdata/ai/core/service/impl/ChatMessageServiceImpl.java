@@ -232,8 +232,11 @@ public class ChatMessageServiceImpl implements IChatMessageService {
                     return messageSent(content, userMessage);
                 })
                 .concatWith(Mono.defer(() -> {
-                    JSONObject content = JSONObject.parseObject(contentBuffer.toString());
-                    if (!content.getBoolean("success")) {
+                    JSONObject content = AiUtils.extractJsonObject(contentBuffer.toString());
+                    if (content == null || !content.getBoolean("success")) {
+                        if (content == null) {
+                            content = new JSONObject();
+                        }
                         content.put("msg", MessageUtils.messageWithFallback(
                                 "ai.error.conversation.detail", "Conversation error: {0}", content.getString("msg")));
                         content.put("type", ChatMessageTypeEnum.ERROR.getType());
@@ -244,8 +247,19 @@ public class ChatMessageServiceImpl implements IChatMessageService {
                             String sql = content.getString("sql");
                             //Dimension data fields
                             String dimension = content.getString("dimension");
-                            //Measure data fields
-                            List<String> measures = JSONArray.parseArray(content.getString("measure"), String.class);
+                            //Measure data fields. The prompt asks for an array, but models
+                            //often answer with a single string; accept both so one measure
+                            //does not fail the whole reply.
+                            String measureText = content.getString("measure");
+                            List<String> measures;
+                            if (StringUtils.isBlank(measureText)) {
+                                measures = new ArrayList<>();
+                            } else if (measureText.trim().startsWith("[")) {
+                                measures = JSONArray.parseArray(measureText, String.class);
+                            } else {
+                                measures = new ArrayList<>();
+                                measures.add(measureText.trim());
+                            }
 
                             //Create query
                             DbQueryProperty dbQueryProperty = new DbQueryProperty(

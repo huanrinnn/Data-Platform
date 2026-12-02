@@ -30,6 +30,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="parentId"    column="PARENT_ID"    />
         <result property="ownerUserId"    column="OWNER_USER_ID"    />
         <result property="dataLayerId"    column="DATA_LAYER_ID"    />
+    <result property="dataDomainId"   column="DATA_DOMAIN_ID"   />
         <result property="description"    column="DESCRIPTION"    />
         <result property="validFlag"    column="VALID_FLAG"    />
         <result property="delFlag"    column="DEL_FLAG"    />
@@ -43,7 +44,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectDmThemeDomainVo">
-        select ID, CODE, NAME, ENG_NAME, PARENT_ID, OWNER_USER_ID, DATA_LAYER_ID, DESCRIPTION, VALID_FLAG, DEL_FLAG, CREATE_BY, CREATOR_ID, CREATE_TIME, UPDATE_BY, UPDATER_ID, UPDATE_TIME, REMARK from DM_THEME_DOMAIN
+        select ID, CODE, NAME, ENG_NAME, PARENT_ID, DATA_DOMAIN_ID, OWNER_USER_ID, DATA_LAYER_ID, DESCRIPTION, VALID_FLAG, DEL_FLAG, CREATE_BY, CREATOR_ID, CREATE_TIME, UPDATE_BY, UPDATER_ID, UPDATE_TIME, REMARK from DM_THEME_DOMAIN
     </sql>
 
     <select id="selectDmThemeDomainList" parameterType="DmThemeDomainDO" resultMap="DmThemeDomainResult">
@@ -74,7 +75,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="engName != null">ENG_NAME,</if>
             <if test="parentId != null">PARENT_ID,</if>
             <if test="ownerUserId != null">OWNER_USER_ID,</if>
-            <if test="dataLayerId != null">DATA_LAYER_ID,</if>
+            <if test="dataDomainId != null">DATA_DOMAIN_ID,</if>
+        <if test="dataLayerId != null">DATA_LAYER_ID,</if>
             <if test="description != null">DESCRIPTION,</if>
             <if test="validFlag != null">VALID_FLAG,</if>
             <if test="delFlag != null">DEL_FLAG,</if>
@@ -93,6 +95,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="engName != null">#{engName},</if>
             <if test="parentId != null">#{parentId},</if>
             <if test="ownerUserId != null">#{ownerUserId},</if>
+            <if test="dataDomainId != null">#{dataDomainId},</if>
             <if test="dataLayerId != null">#{dataLayerId},</if>
             <if test="description != null">#{description},</if>
             <if test="validFlag != null">#{validFlag},</if>
@@ -115,7 +118,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="engName != null">ENG_NAME = #{engName},</if>
             <if test="parentId != null">PARENT_ID = #{parentId},</if>
             <if test="ownerUserId != null">OWNER_USER_ID = #{ownerUserId},</if>
-            <if test="dataLayerId != null">DATA_LAYER_ID = #{dataLayerId},</if>
+            <if test="dataDomainId != null">DATA_DOMAIN_ID = #{dataDomainId},</if>
+        <if test="dataLayerId != null">DATA_LAYER_ID = #{dataLayerId},</if>
             <if test="description != null">DESCRIPTION = #{description},</if>
             <if test="validFlag != null">VALID_FLAG = #{validFlag},</if>
             <if test="delFlag != null">DEL_FLAG = #{delFlag},</if>

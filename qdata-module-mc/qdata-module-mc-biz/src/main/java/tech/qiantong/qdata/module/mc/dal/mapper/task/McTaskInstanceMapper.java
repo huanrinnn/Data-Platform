@@ -65,6 +65,8 @@ public interface McTaskInstanceMapper extends BaseMapperX<McTaskInstanceDO> {
                 .eq(reqVO.getDatasourceId() != null,"t3.DATASOURCE_ID", reqVO.getDatasourceId())
                 .eq(reqVO.getSourceSystemId() != null,McTaskInstanceDO::getSourceSystemId, reqVO.getSourceSystemId())
                 .eq(reqVO.getTaskId() != null,McTaskInstanceDO::getTaskId, reqVO.getTaskId())
+                .eq(reqVO.getProjectId() != null, McTaskInstanceDO::getProjectId, reqVO.getProjectId())
+                .eq(StringUtils.isNotBlank(reqVO.getProjectCode()), McTaskInstanceDO::getProjectCode, reqVO.getProjectCode())
                 .likeRight(StringUtils.isNotBlank(reqVO.getSourceSystemName()), McTaskDO::getSourceSystemName, reqVO.getSourceSystemName())
                 .like(StringUtils.isNotEmpty( reqVO.getName()), "t3.NAME", reqVO.getName())
                 .eq(StringUtils.isNotEmpty( reqVO.getCollectionMode()),McTaskInstanceDO::getCollectionMode, reqVO.getCollectionMode())
@@ -75,7 +77,9 @@ public interface McTaskInstanceMapper extends BaseMapperX<McTaskInstanceDO> {
                         McTaskInstanceDO::getCreateTime, reqVO.getCreateTimeStart())
                 .le(reqVO.getCreateTimeEnd() != null,
                         McTaskInstanceDO::getCreateTime, reqVO.getCreateTimeEnd())
-                .orderByStr(StringUtils.isNotBlank(reqVO.getOrderByColumn()), StringUtils.equals("asc", reqVO.getIsAsc()), StringUtils.isNotBlank(reqVO.getOrderByColumn()) ? Arrays.asList(reqVO.getOrderByColumn().split(",")) : null);
+                .orderByStr(StringUtils.isNotBlank(reqVO.getOrderByColumn()), StringUtils.equals("asc", reqVO.getIsAsc()), StringUtils.isNotBlank(reqVO.getOrderByColumn()) ? Arrays.asList(reqVO.getOrderByColumn().split(",")) : null)
+            // 采集实例默认按"最新在前"：否则刚点完「立即采集」在列表首行看不到新记录
+            .orderByDesc("t.ID");
         return selectJoinPage(reqVO, McTaskInstanceDO.class, lambdaWrapper);
 
 

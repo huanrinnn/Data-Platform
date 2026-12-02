@@ -49,6 +49,9 @@ public interface DaAssetColumnMapper extends BaseMapperX<DaAssetColumnDO> {
                 .select("t2.SENSITIVE_LEVEl as sensitiveLevelName")
                 .leftJoin("DA_SENSITIVE_LEVEL t2 on t.SENSITIVE_LEVEL_ID = t2.ID AND t2.DEL_FLAG = '0'")
                 .eq(StringUtils.isNotBlank(reqVO.getAssetId()),DaAssetColumnDO::getAssetId, reqVO.getAssetId())
+                // 数据安全「敏感字段」清单：按等级过滤 / 只看已分级
+                .eq(StringUtils.isNotBlank(reqVO.getSensitiveLevelId()), DaAssetColumnDO::getSensitiveLevelId, reqVO.getSensitiveLevelId())
+                .isNotNull(Boolean.TRUE.equals(reqVO.getOnlySensitive()), DaAssetColumnDO::getSensitiveLevelId)
                 .orderByStr(StringUtils.isNotBlank(reqVO.getOrderByColumn()), StringUtils.equals("asc", reqVO.getIsAsc()), StringUtils.isNotBlank(reqVO.getOrderByColumn()) ? Arrays.asList(reqVO.getOrderByColumn().split(",")) : null);
         // Build dynamic query conditions
         return selectJoinPage(reqVO, DaAssetColumnDO.class, lambdaQueryWrapper);

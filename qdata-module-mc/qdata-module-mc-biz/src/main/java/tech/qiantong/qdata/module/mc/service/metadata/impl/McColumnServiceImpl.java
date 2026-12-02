@@ -119,6 +119,15 @@ public class McColumnServiceImpl extends ServiceImpl<McColumnMapper, McColumnDO>
     }
 
     @Override
+    public int updateSensitiveLevel(Long id, Long safetyLevelId) {
+        // 显式 set：取消分级时要把 safety_level_id 写成 null
+        return mcColumnMapper.update(null, Wrappers.<McColumnDO>lambdaUpdate()
+                .eq(McColumnDO::getId, id)
+                .set(McColumnDO::getSafetyLevelId, safetyLevelId)
+                .set(McColumnDO::getUpdateTime, new Date()));
+    }
+
+    @Override
     public int removeMcColumn(Collection<Long> idList) {
         // Delete metadata field information in batches
         // return mcColumnMapper.deleteBatchIds(idList);

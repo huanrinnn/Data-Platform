@@ -46,6 +46,19 @@ public interface IRedisService {
 
     boolean hasKey(String key);
 
+    /**
+     * 原子设置键值（仅当键不存在时成功），用于分布式锁。
+     *
+     * <p>不能用 get 判空 + set 的两步写法：两个请求可能同时判断"没人持锁"然后都抢到锁。
+     * Redis 的 SET NX 是单条命令，天然互斥。
+     *
+     * @param key            锁键
+     * @param value          锁值（建议放本次执行标识，便于排查是谁持锁）
+     * @param timeoutSeconds 锁过期时间（秒），防止进程崩溃后死锁
+     * @return true 表示抢到锁；false 表示锁已被别人持有
+     */
+    boolean setIfAbsent(String key, String value, long timeoutSeconds);
+
     void leftPush(String key, String value);
 
     void rightPush(String key, String value);

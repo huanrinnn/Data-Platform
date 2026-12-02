@@ -1,0 +1,38 @@
+{
+  "name": "qdata-console",
+  "version": "0.1.0",
+  "private": true,
+  "description": "qData Console - API-first redesigned frontend",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 82",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview --port 82",
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@phosphor-icons/vue": "^2.2.1",
+    "axios": "^1.7.7",
+    "crypto-js": "^4.1.1",
+    "dayjs": "^1.11.13",
+    "naive-ui": "^2.40.1",
+    "pinia": "^2.2.4",
+    "vue": "^3.5.12",
+    "vue-router": "^4.4.5"
+  },
+  "devDependencies": {
+    "@types/crypto-js": "^4.2.2",
+    "@types/node": "^22.7.5",
+    "@vitejs/plugin-vue": "^5.1.4",
+    "@vue/test-utils": "^2.4.6",
+    "autoprefixer": "^10.4.20",
+    "happy-dom": "^15.11.7",
+    "iconv-lite": "^0.7.3",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.13",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.8",
+    "vitest": "^2.1.9",
+    "vue-tsc": "^2.1.6"
+  }
+}

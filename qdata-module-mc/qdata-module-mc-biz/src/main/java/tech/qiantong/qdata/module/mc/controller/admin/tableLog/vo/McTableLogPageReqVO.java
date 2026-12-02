@@ -83,10 +83,17 @@ public class McTableLogPageReqVO extends PageParam {
     @Schema(description = "变更说明", example = "")
     private String updateMsg;
 
+    @Schema(description = "是否排除「仅存储大小变化」的例行记录（update_type=4）", example = "false")
+    private Boolean excludeStorageOnly;
+
 
 
     @Schema(description = "描述", example = "")
     private String description;
 
+    /** 项目隔离 */
+    private Long projectId;
+
+    private String projectCode;
 
 }

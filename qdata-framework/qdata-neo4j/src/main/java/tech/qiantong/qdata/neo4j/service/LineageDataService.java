@@ -60,15 +60,15 @@ public class LineageDataService {
 
 
     @Transactional("neo4jTransactionManager")
-    public LineageDTO lineage(String datasourceHostPort, String tableName) {
-        LineageDTO lineageDto = tableRepository.findLineage(datasourceHostPort, tableName)
+    public LineageDTO lineage(String datasourceHostPort, String dbName, String tableName) {
+        LineageDTO lineageDto = tableRepository.findLineage(datasourceHostPort, dbName, tableName)
                 .orElse(null);
         if (lineageDto == null) {
             return new LineageDTO();
         }
 
         //Query relational data
-        getRels(lineageDto, datasourceHostPort, tableName);
+        getRels(lineageDto, datasourceHostPort, dbName, tableName);
         return lineageDto;
     }
 
@@ -77,9 +77,10 @@ public class LineageDataService {
      *
      * @param lineageDto
      * @param datasourceHostPort
+     * @param dbName
      * @param tableName
      */
-    void getRels(LineageDTO lineageDto, String datasourceHostPort, String tableName) {
+    void getRels(LineageDTO lineageDto, String datasourceHostPort, String dbName, String tableName) {
         // Create driver
         Driver driver = GraphDatabase.driver(neo4jProperties.getUri(),
                 AuthTokens.basic(neo4jProperties.getUsername(), neo4jProperties.getPassword()));
@@ -88,7 +89,7 @@ public class LineageDataService {
         try (Session session = driver.session(SessionConfig.forDatabase("neo4j"))) {
             // 3. Execute Cypher and return a record
             Result result = session.run(
-                    "MATCH (currentTable:Table {datasourceHostPort: $datasourceHostPort,tableName: $tableName})   " +
+                    "MATCH (currentTable:Table {datasourceHostPort: $datasourceHostPort,dbName: $dbName,tableName: $tableName})   " +
                             "OPTIONAL MATCH (currentTable)<-[r1:TASK_TO_TABLE]-(sourceTask:Task)   " +
                             "OPTIONAL MATCH (sourceTask)<-[r2:TABLE_TO_TASK]-(sourceTable:Table)   " +
                             "OPTIONAL MATCH (currentTable)-[r3:TABLE_TO_TASK]->(targetTask:Task)   " +
@@ -97,7 +98,7 @@ public class LineageDataService {
                             "collect(DISTINCT sourceTask) + collect(DISTINCT targetTask) AS tasks,   " +
                             "currentTable + collect(DISTINCT sourceTable) + collect(DISTINCT targetTable)  AS tables,   " +
                             "collect(DISTINCT r1) + collect(DISTINCT r2) +collect(DISTINCT r3) + collect(DISTINCT r4) AS  rels ",
-                    Values.parameters("datasourceHostPort", datasourceHostPort, "tableName", tableName)
+                    Values.parameters("datasourceHostPort", datasourceHostPort, "dbName", dbName, "tableName", tableName)
             );
             if (result.hasNext()) {
                 Record row = result.single();
@@ -153,7 +154,7 @@ public class LineageDataService {
         }
 
         for (TableNode writerTableNode : writerTableNodeList) {
-            TableNode oldWriterTableNode = tableRepository.findByTableNameAndDatasourceHostPort(writerTableNode.getTableName(), writerTableNode.getDatasourceHostPort())
+            TableNode oldWriterTableNode = tableRepository.findByTableNameAndDatasourceHostPortAndDbName(writerTableNode.getTableName(), writerTableNode.getDatasourceHostPort(), writerTableNode.getDbName())
                     .orElse(null);
             if (oldWriterTableNode != null) {
                 writerTableNode.setId(oldWriterTableNode.getId());
@@ -165,7 +166,7 @@ public class LineageDataService {
 
 
         for (TableNode readerTableNode : readerTableNodeList) {
-            TableNode oldReaderTableNode = tableRepository.findByTableNameAndDatasourceHostPort(readerTableNode.getTableName(), readerTableNode.getDatasourceHostPort())
+            TableNode oldReaderTableNode = tableRepository.findByTableNameAndDatasourceHostPortAndDbName(readerTableNode.getTableName(), readerTableNode.getDatasourceHostPort(), readerTableNode.getDbName())
                     .orElse(null);
             if (oldReaderTableNode != null) {
                 readerTableNode.setId(oldReaderTableNode.getId());
@@ -186,7 +187,7 @@ public class LineageDataService {
     @Transactional("neo4jTransactionManager")
     public void saveTable(List<TableNode> tableNodeList) {
         for (TableNode writerTableNode : tableNodeList) {
-            TableNode oldWriterTableNode = tableRepository.findByTableNameAndDatasourceHostPort(writerTableNode.getTableName(), writerTableNode.getDatasourceHostPort())
+            TableNode oldWriterTableNode = tableRepository.findByTableNameAndDatasourceHostPortAndDbName(writerTableNode.getTableName(), writerTableNode.getDatasourceHostPort(), writerTableNode.getDbName())
                     .orElse(null);
             if (oldWriterTableNode != null) {
                 writerTableNode.setId(oldWriterTableNode.getId());
