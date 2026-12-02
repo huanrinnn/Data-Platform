@@ -10,7 +10,10 @@
 | `backup/` | 数据库备份 `.sql` | 都是某次改造前的快照（`postclean`、`before_demo_cleanup`、`rule_categories` 等），恢复前请先确认对应的改造是否已合入 |
 | `reports/` | 一次性 HTML 报告 | 架构说明、部署指引、结构总览、MySQL 修复记录；如果内容还有用，建议整理进 `docs/` 后删除 |
 | `legacy/` | 从工程主目录挪出来的杂项 | 排查用的 `tmp-l.txt`、jar 解包目录（`inspectjar/`、`tmpjar/`）、Python 缓存；仍在版本库中，但不再影响主目录阅读 |
-| `temp/` | 本地临时文件（不入库） | 启动日志 `.tmp-*.log`、`.DS_Store` 等，只在本地留档 |
+| `temp/` | 本地临时文件（不入库） | 启动日志 `.tmp-*.log`、`.DS_Store`、各服务的运行日志、质量任务的执行日志、开发脚本缓存 |
+| `temp/logs/` | 各服务的运行日志 | `root`（仓库根旧日志）、`qdata-server`、`docker-*`（容器内日志） |
+| `temp/job-log/` | 数据质量任务执行日志 | 原先在 `qdata-quality/job-log/`，共 130 个 `.txt`，已从版本库移除（文件仍在本地） |
+| `temp/devtools/`、`temp/esbuild-cache/`、`temp/acl-recovery/` | 开发/构建缓存 | 可随时删除 |
 
 ## 约定
 

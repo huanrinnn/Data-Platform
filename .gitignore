@@ -62,6 +62,10 @@ nbdist/
 /.tmp-esbuild/
 /.tmp-*.log
 qdata-quality/job-log/
+# 运行日志：本地留档在 archive/temp/logs，不进版本库
+/logs/
+/qdata-server/logs/
+/docker/*/logs/
 # 归档区里的临时文件：本地留档，不入库
 /archive/temp/
 # Python 工具缓存
