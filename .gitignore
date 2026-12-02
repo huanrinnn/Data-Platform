@@ -62,6 +62,11 @@ nbdist/
 /.tmp-esbuild/
 /.tmp-*.log
 qdata-quality/job-log/
+# 归档区里的临时文件：本地留档，不入库
+/archive/temp/
+# Python 工具缓存
+__pycache__/
+*.pyc
 
 !*/build/*.java
 !*/build/*.html
