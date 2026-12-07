@@ -323,7 +323,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0">
+  <div class="flex h-full min-h-0 overflow-hidden">
     <ConversationRail
       :conversations="conversations"
       :active-id="activeId"
@@ -335,10 +335,10 @@ onMounted(async () => {
       @remove="removeConversation"
     />
 
-    <section class="flex min-w-0 flex-1 flex-col">
+    <section class="flex min-h-0 min-w-0 flex-1 flex-col">
       <!-- 范围条：始终告诉用户"这次问的是哪张表" -->
       <header
-        class="flex flex-wrap items-center gap-2 border-b px-5 py-2.5"
+        class="flex shrink-0 flex-wrap items-center gap-2 border-b px-5 py-2.5"
         :style="{ borderColor: 'var(--qd-border)', background: 'var(--qd-bg-card)' }"
       >
         <span class="mr-1 truncate text-[14px] font-medium" :style="{ color: 'var(--qd-text-primary)' }">
@@ -407,7 +407,7 @@ onMounted(async () => {
           </p>
           <div class="flex max-w-[520px] flex-wrap justify-center gap-2">
             <button
-              v-for="example in ['按维度统计数量 Top 10', '最近 7 天每天的记录数', '各分类金额占比']"
+              v-for="example in ['表中有哪些字段', '按维度统计数量 Top 10', '最近 7 天每天的记录数', '各分类金额占比']"
               :key="example"
               type="button"
               class="rounded-full border px-3 py-1.5 text-[12px] transition-colors"
@@ -435,7 +435,7 @@ onMounted(async () => {
       </div>
 
       <!-- 输入区 -->
-      <footer class="border-t px-5 py-3" :style="{ borderColor: 'var(--qd-border)', background: 'var(--qd-bg-card)' }">
+      <footer class="shrink-0 border-t px-5 py-3" :style="{ borderColor: 'var(--qd-border)', background: 'var(--qd-bg-card)' }">
         <div
           class="rounded-xl border px-3 py-2 transition-shadow focus-within:shadow-[var(--qd-shadow-focus)]"
           :style="{ borderColor: 'var(--qd-border-strong)' }"

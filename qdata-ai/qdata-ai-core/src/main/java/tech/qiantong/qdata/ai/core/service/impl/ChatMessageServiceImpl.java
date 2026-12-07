@@ -200,6 +200,19 @@ public class ChatMessageServiceImpl implements IChatMessageService {
         //4.3 Assembling associated condition data
         List<FactDimensionRelation> relations = genRelations(conversation);
 
+        //4.3.1 「这张表有哪些字段」这类表结构问题直接按元数据回答，不交给大模型。
+        // 提示词是为统计查询设计的，问结构时模型只会硬生成 SQL 或凭空编造字段。
+        String question = contentObj.getString("msg");
+        if (isSchemaQuestion(question)) {
+            JSONObject payload = new JSONObject();
+            payload.put("success", true);
+            payload.put("msg", buildSchemaAnswer(factTable, dimensionTables));
+            payload.put("type", ChatMessageTypeEnum.CHAT.getType());
+            aiMessageTemplate.setContent(payload.toString());
+            AiChatMessageSaveReqVO savedMessage = saveRobotMessage(aiMessageTemplate, userId);
+            return Flux.just(messageEnd(savedMessage.getId(), payload.toString(), ReplyTypeEnum.QA.getType()));
+        }
+
         //4.4 Build Prompt
         String promptStr = promptBuilder.buildPrompt(
                 ReplyTypeEnum.getByType(sendReqVO.getReplyType()),
@@ -380,6 +393,85 @@ public class ChatMessageServiceImpl implements IChatMessageService {
                     .build());
         }
         return relations;
+    }
+
+    /**
+     * 表结构类问题（"这张表有哪些字段"）的关键词。
+     * 刻意不使用单个「字段」，避免「按 xx 字段统计」这类统计问题被误判成结构问题。
+     */
+    private static final String[] SCHEMA_QUESTION_KEYWORDS = {
+            "表结构", "字段列表", "字段信息", "有哪些字段", "有什么字段", "哪些字段",
+            "字段有哪些", "有哪些列", "列有哪些", "表有哪些列", "列名", "主键",
+            "schema", "column list", "what columns", "table structure"
+    };
+
+    boolean isSchemaQuestion(String question) {
+        if (StringUtils.isBlank(question)) {
+            return false;
+        }
+        String text = question.toLowerCase();
+        for (String keyword : SCHEMA_QUESTION_KEYWORDS) {
+            if (text.contains(keyword.toLowerCase())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 用真实的表字段元数据拼答案（字段来源是直连数据源读到的列信息，
+     * 与生成 SQL 时用的是同一份，所以不会出现模型编造的字段）。
+     */
+    String buildSchemaAnswer(FactTable factTable, List<DimensionTable> dimensionTables) {
+        StringBuilder builder = new StringBuilder();
+        appendFactTableSchema(builder, factTable);
+        if (dimensionTables != null) {
+            for (DimensionTable dimensionTable : dimensionTables) {
+                builder.append('\n');
+                appendDimensionTableSchema(builder, dimensionTable);
+            }
+        }
+        return builder.toString().trim();
+    }
+
+    private void appendFactTableSchema(StringBuilder builder, FactTable factTable) {
+        List<FactTable.Column> columns = factTable.getColumns();
+        builder.append("表 ").append(factTable.getTableName());
+        if (StringUtils.isNotBlank(factTable.getDescription())) {
+            builder.append("（").append(factTable.getDescription()).append("）");
+        }
+        builder.append("，共 ").append(columns == null ? 0 : columns.size()).append(" 个字段：\n");
+        if (columns == null) {
+            return;
+        }
+        for (FactTable.Column column : columns) {
+            builder.append("- ").append(column.getName())
+                    .append("（").append(column.getType()).append("）");
+            if (StringUtils.isNotBlank(column.getDescription())) {
+                builder.append("  ").append(column.getDescription());
+            }
+            builder.append('\n');
+        }
+    }
+
+    private void appendDimensionTableSchema(StringBuilder builder, DimensionTable dimensionTable) {
+        List<DimensionTable.Column> columns = dimensionTable.getColumns();
+        builder.append("维表 ").append(dimensionTable.getTableName());
+        if (StringUtils.isNotBlank(dimensionTable.getDescription())) {
+            builder.append("（").append(dimensionTable.getDescription()).append("）");
+        }
+        builder.append("，共 ").append(columns == null ? 0 : columns.size()).append(" 个字段：\n");
+        if (columns == null) {
+            return;
+        }
+        for (DimensionTable.Column column : columns) {
+            builder.append("- ").append(column.getName())
+                    .append("（").append(column.getType()).append("）");
+            if (StringUtils.isNotBlank(column.getDescription())) {
+                builder.append("  ").append(column.getDescription());
+            }
+            builder.append('\n');
+        }
     }
 
     List<DimensionTable> genDimensionTableList(AiChatConversationDO conversation, JSONObject datasourceConfig) {
