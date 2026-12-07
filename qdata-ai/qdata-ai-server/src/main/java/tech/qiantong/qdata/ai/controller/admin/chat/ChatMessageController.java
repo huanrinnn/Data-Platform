@@ -69,7 +69,8 @@ public class ChatMessageController extends BaseController {
     @Operation(summary = "发送消息（流式）", description = "流式返回，响应较快")
     @PostMapping(value = "/send-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<CommonResult<ChatMessageSendRespVO>> sendChatMessageStream(@RequestBody ChatMessageSendReqVO sendReqVO) {
-        return chatMessageService.sendChatMessageStream(sendReqVO, 1l)
+        // 用登录态里的用户写消息；原来写死 1l，所有人的消息都会记到 1 号用户下
+        return chatMessageService.sendChatMessageStream(sendReqVO, getUserId())
                 .map(CommonResult::success)
                 // Error conversion
                 .onErrorResume(e -> Flux.just(CommonResult.error(GlobalErrorCodeConstants.ERROR.getCode(), e.getMessage())));

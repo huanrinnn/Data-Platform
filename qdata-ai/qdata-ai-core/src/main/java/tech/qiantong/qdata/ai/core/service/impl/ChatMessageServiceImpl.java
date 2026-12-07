@@ -361,9 +361,16 @@ public class ChatMessageServiceImpl implements IChatMessageService {
     }
 
     List<FactDimensionRelation> genRelations(AiChatConversationDO conversation) {
-        JSONArray associations = JSONArray.parse(conversation.getAssociations());
-
         List<FactDimensionRelation> relations = new ArrayList<>();
+        // 只选事实表、不选维表时 associations 为 null，
+        // 之前直接 parse 再 for-each 会抛 NPE，导致这类会话一问就 500。
+        if (StringUtils.isBlank(conversation.getAssociations())) {
+            return relations;
+        }
+        JSONArray associations = JSONArray.parse(conversation.getAssociations());
+        if (associations == null) {
+            return relations;
+        }
         for (Object obj : associations) {
             JSONObject association = (JSONObject) obj;
             relations.add(FactDimensionRelation.builder()

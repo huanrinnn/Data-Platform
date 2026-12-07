@@ -80,6 +80,10 @@ public class ChatConversationController extends BaseController {
     @Operation(summary = "新增ai聊天对话")
     @PostMapping
     public CommonResult<AiChatConversationSaveRespVO> add(@Valid @RequestBody AiChatConversationSaveReqVO appChatConversation) {
+        // user_id 是 NOT NULL 且无默认值，必须由登录态写入；
+        // 否则 insert 直接报 "Field 'user_id' doesn't have a default value"，
+        // 而且 myList 是按 user_id 查询的，漏了它会话也查不出来。
+        appChatConversation.setUserId(getUserId());
         appChatConversation.setCreatorId(getUserId());
         appChatConversation.setCreateBy(getNickName());
         appChatConversation.setCreateTime(DateUtil.date());

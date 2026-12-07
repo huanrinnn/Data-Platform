@@ -114,9 +114,19 @@ export function changeDataSourceStatus(id: number, status: 0 | 1) {
   })
 }
 
-/** GET /da/dataSource/tableList/{id} —— 该数据源下的表清单 */
+/**
+ * GET /da/dataSource/tableList/{id} —— 该数据源下的表清单
+ *
+ * 注意：后端返回的是 `List<DbTable>`（对象数组 `{tableName, tableComment}`），
+ * 不是表名字符串数组。按字符串处理会让下拉项渲染成空 label。
+ */
+export interface DbTable {
+  tableName: string
+  tableComment?: string
+}
+
 export function listTables(id: number) {
-  return request.get<AjaxResult<string[]>>(`/da/dataSource/tableList/${id}`)
+  return request.get<AjaxResult<DbTable[]>>(`/da/dataSource/tableList/${id}`)
 }
 
 /** 数据源类型下拉（写死常用集合；后端未提供字典接口） */

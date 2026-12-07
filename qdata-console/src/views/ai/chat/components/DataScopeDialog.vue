@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { NButton, NModal, NSelect, NSpin, useMessage } from 'naive-ui'
 import type { SelectOption } from 'naive-ui'
 import { createConversation, deleteConversation, listAiModels, type AiModel } from '@/api/ai/chat'
-import type { DataSourceItem } from '@/api/da/datasource'
+import type { DataSourceItem, DbTable } from '@/api/da/datasource'
 import { listTables } from '@/api/da/datasource'
 
 /**
@@ -35,7 +35,7 @@ const factTable = ref<string | null>(null)
 const dimensionTables = ref<string[]>([])
 const modelId = ref<number | null>(props.defaultModelId ?? null)
 
-const tables = ref<string[]>([])
+const tables = ref<DbTable[]>([])
 const loadingTables = ref(false)
 const submitting = ref(false)
 
@@ -47,7 +47,13 @@ const datasourceOptions = computed<SelectOption[]>(() =>
       value: item.id as number,
     })),
 )
-const tableOptions = computed<SelectOption[]>(() => tables.value.map((name) => ({ label: name, value: name })))
+const tableOptions = computed<SelectOption[]>(() =>
+  tables.value.map((table) => ({
+    label: table.tableComment ? `${table.tableName}（${table.tableComment}）` : table.tableName,
+    value: table.tableName,
+  })),
+)
+const tableCommentOf = (name: string) => tables.value.find((table) => table.tableName === name)?.tableComment
 const modelOptions = computed<SelectOption[]>(() =>
   models.value.map((item) => ({ label: `${item.name} · ${item.platform}`, value: item.id })),
 )
@@ -76,7 +82,12 @@ async function loadTables() {
   loadingTables.value = true
   try {
     const result = await listTables(datasourceId.value)
-    tables.value = result?.data || []
+    // 后端返回 DbTable[]（{tableName, tableComment}）。这里同时兼容历史/其他实现
+    // 直接返回字符串数组的情况，并过滤掉没有表名的脏数据，避免下拉出现空白项。
+    const raw = (result?.data || []) as Array<DbTable | string>
+    tables.value = raw
+      .map((item) => (typeof item === 'string' ? { tableName: item } : item))
+      .filter((item): item is DbTable => !!item?.tableName)
   } catch (error) {
     message.error(error instanceof Error ? error.message : '读取数据源表清单失败')
   } finally {
@@ -107,7 +118,7 @@ async function submit() {
   const table = factTable.value as string
   const dims = dimensionTables.value
     .filter((name) => name !== table)
-    .map((name) => ({ tableName: name }))
+    .map((name) => ({ tableName: name, tableComment: tableCommentOf(name) }))
 
   submitting.value = true
   try {
@@ -115,6 +126,7 @@ async function submit() {
       modelId: modelId.value as number,
       datasourceId: dsId,
       factTableName: table,
+      factTableComment: tableCommentOf(table),
       dimensionTable: dims.length ? JSON.stringify(dims) : undefined,
     })
 
@@ -126,6 +138,7 @@ async function submit() {
         modelId: modelId.value as number,
         datasourceId: dsId,
         factTableName: table,
+        factTableComment: tableCommentOf(table),
       })
       conversationId = fallback?.id
       message.warning('维表关联未能自动识别，已按「仅事实表」创建会话，可稍后再补充关联')
@@ -190,6 +203,13 @@ function reset() {
           :disabled="!datasourceId || submitting"
           placeholder="选择事实表"
         />
+        <span
+          v-if="datasourceId && !loadingTables && !tables.length"
+          class="text-[11px]"
+          :style="{ color: 'var(--qd-warning)' }"
+        >
+          没有读到表：确认该数据源连接可用，且账号对目标库有查询权限。
+        </span>
       </div>
 
       <div class="flex flex-col gap-1.5">
