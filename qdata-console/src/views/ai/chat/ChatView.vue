@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { NButton, NSelect, NSpin, NSwitch, NTag, NTooltip, useMessage } from 'naive-ui'
 import {
@@ -323,7 +323,15 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 overflow-hidden">
+  <!--
+    高度必须确定：聊天页的输入栏要永远贴底，只让消息区滚动。
+    只写 h-full 依赖父级百分比链，实测在布局里会退化成 auto（输入栏随内容下移），
+    这里直接用"视口高度 - 顶栏高度"算死，不依赖祖先链。
+  -->
+  <div
+    class="flex min-h-0 overflow-hidden"
+    :style="{ height: 'calc(100vh - var(--qd-topbar-h))' }"
+  >
     <ConversationRail
       :conversations="conversations"
       :active-id="activeId"
@@ -379,7 +387,7 @@ onMounted(async () => {
       <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         <div v-if="loadingMessages" class="flex justify-center py-16"><NSpin :size="20" /></div>
 
-        <div v-else-if="!active" class="flex h-full flex-col items-center justify-center gap-4 text-center">
+        <div v-else-if="!active" class="flex min-h-full flex-col items-center justify-center gap-4 text-center">
           <div
             class="grid h-12 w-12 place-items-center rounded-full"
             :style="{ background: 'var(--qd-brand-50)', color: 'var(--qd-brand-600)' }"
@@ -401,7 +409,7 @@ onMounted(async () => {
           </NButton>
         </div>
 
-        <div v-else-if="!items.length" class="flex h-full flex-col items-center justify-center gap-3 text-center">
+        <div v-else-if="!items.length" class="flex min-h-full flex-col items-center justify-center gap-3 text-center">
           <p class="m-0 text-[13px]" :style="{ color: 'var(--qd-text-tertiary)' }">
             在 <span class="qd-mono">{{ active.factTableName }}</span> 上提问，例如：
           </p>
@@ -490,3 +498,4 @@ onMounted(async () => {
     />
   </div>
 </template>
+
